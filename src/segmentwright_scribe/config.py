@@ -54,6 +54,7 @@ class AppConfig:
     cache_enabled: bool
     overwrite: bool
     verbose: bool
+    haas_batch_size: int = 4
     preset: str | None = None
     artifacts_explicit: bool = True
     cache_explicit: bool = False
@@ -149,19 +150,19 @@ def build_parser() -> argparse.ArgumentParser:
     optional.add_argument(
         "--target-chunk-sec",
         type=float,
-        default=DEFAULT_TARGET_CHUNK_SEC,
+        default=None,
         help="Preferred chunk duration for the Segmentwright-equivalent planner.",
     )
     optional.add_argument(
         "--max-chunk-sec",
         type=float,
-        default=DEFAULT_MAX_CHUNK_SEC,
+        default=None,
         help="Hard maximum chunk duration before forced splitting.",
     )
     optional.add_argument(
         "--min-retry-split-sec",
         type=float,
-        default=DEFAULT_MIN_RETRY_SPLIT_SEC,
+        default=None,
         help="Minimum duration considered when forcing fallback chunk splits.",
     )
     optional.add_argument(
@@ -213,6 +214,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print progress details to stderr.",
     )
+    optional.add_argument(
+        "--haas-batch-size",
+        type=int,
+        default=None,
+        help="Haas inference batch size (default: 4); only for --preset haas-ja.",
+    )
     return parser
 
 
@@ -222,6 +229,8 @@ def build_config(args: argparse.Namespace, *, now: datetime | None = None) -> Ap
         raise ConfigError("--preset and --model cannot be used together")
     if preset and preset not in PRESETS:
         raise ConfigError(f"Unknown preset: {preset}")
+    if getattr(args, "haas_batch_size", None) is not None and preset != "haas-ja":
+        raise ConfigError("--haas-batch-size requires --preset haas-ja")
     input_path = normalize_path(args.input)
     output_path = normalize_path(args.output)
     artifacts_dir = (
@@ -247,9 +256,24 @@ def build_config(args: argparse.Namespace, *, now: datetime | None = None) -> Ap
         firered_vad_model_dir=normalize_path(args.firered_vad_model_dir),
         firered_vad_auto_download=not args.no_firered_vad_auto_download,
         device=args.device,
-        target_chunk_sec=args.target_chunk_sec,
-        max_chunk_sec=args.max_chunk_sec,
-        min_retry_split_sec=args.min_retry_split_sec,
+        target_chunk_sec=(
+            args.target_chunk_sec
+            if args.target_chunk_sec is not None
+            else (25.0 if preset == "haas-ja" else DEFAULT_TARGET_CHUNK_SEC)
+        ),
+        max_chunk_sec=(
+            args.max_chunk_sec
+            if args.max_chunk_sec is not None
+            else (29.5 if preset == "haas-ja" else DEFAULT_MAX_CHUNK_SEC)
+        ),
+        min_retry_split_sec=(
+            args.min_retry_split_sec
+            if args.min_retry_split_sec is not None
+            else (1.0 if preset == "haas-ja" else DEFAULT_MIN_RETRY_SPLIT_SEC)
+        ),
+        haas_batch_size=(
+            4 if getattr(args, "haas_batch_size", None) is None else args.haas_batch_size
+        ),
         timeout_sec=args.timeout_sec,
         max_request_retries=args.max_request_retries,
         cache_dir=cache_dir,
@@ -301,6 +325,15 @@ def validate_config(config: AppConfig) -> None:
         raise ConfigError(f"Output file already exists; pass --overwrite: {config.output_path}")
     if config.artifacts_dir.exists() and config.artifacts_dir.is_file():
         raise ConfigError(f"Artifacts path is an existing file: {config.artifacts_dir}")
+    if config.preset == "haas-ja":
+        if config.language != "ja":
+            raise ConfigError("--preset haas-ja requires --language ja")
+        if config.device == "cpu":
+            raise ConfigError("--preset haas-ja requires CUDA; use --device auto or cuda")
+        if not 0 < config.target_chunk_sec <= config.max_chunk_sec <= 29.5:
+            raise ConfigError("Haas requires 0 < target-chunk-sec <= max-chunk-sec <= 29.5")
+        if config.haas_batch_size < 1:
+            raise ConfigError("--haas-batch-size must be positive")
     if config.target_chunk_sec <= 0:
         raise ConfigError("--target-chunk-sec must be greater than 0")
     if config.max_chunk_sec <= 0:
@@ -316,7 +349,7 @@ def validate_config(config: AppConfig) -> None:
 
 
 def validate_path_collisions(config: AppConfig) -> None:
-    if config.preset == "local":
+    if config.preset in {"local", "haas-ja"}:
         from .local.runtime import home
 
         root = home()

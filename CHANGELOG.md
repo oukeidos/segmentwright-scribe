@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0] - 2026-11-02
+
+- Added the optional Japanese `haas-ja` preset with isolated Haas workers, FireRedVAD chunking, preset-specific installation and diagnostics, and configurable batch size.
+
 ## [0.3.0] - 2026-10-24
 
 - Added the optional beta `local` preset with isolated Granite and Qwen workers and `local install` / `local doctor` commands, while preserving existing cloud functionality.

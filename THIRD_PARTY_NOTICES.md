@@ -81,3 +81,19 @@ weights; they are not bundled into the base Scribe environment. Granite Speech
 their upstream licenses and model documentation. The installer records fixed
 model revisions and file hashes and downloads available model cards/license
 files. Consult those files and the worker lock files for the installed components.
+
+## Optional Haas Japanese runtime
+
+The bundled `src/segmentwright_scribe/haas/vendor/` contains unmodified inference
+source, README, dependency project and lockfile from
+[Third Intelligence Haas-ASR](https://github.com/third-intelligence/Haas-ASR),
+commit `acc614f68769dcbfae9dba96b48439c4a66295af`. Its Apache-2.0 license is retained
+in `vendor/LICENSE`; file hashes and source identity are in `vendor/ORIGIN.json`.
+The upstream source is installed only in the optional isolated Haas environment.
+
+The separately downloaded `third-intelligence/Haas-ja-v1.0` model is pinned to
+revision `660728d39019e5e065046154beca44ac9a66a540` and declares Apache-2.0.
+NeMo, flash-linear-attention, Triton, PyTorch and their dependencies retain their
+own licenses. Versions and distribution hashes are recorded in the bundled
+upstream `uv.lock`; weights and dependency binaries are not included in the
+Segmentwright Scribe wheel.

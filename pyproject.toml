@@ -1,6 +1,6 @@
 [project]
 name = "segmentwright-scribe"
-version = "0.3.0"
+version = "0.4.0"
 description = "Generate Segmentwright-compatible transcript chunk JSON through OpenRouter ASR."
 readme = "README.md"
 authors = [{name = "oukeidos"}]
@@ -31,8 +31,10 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+exclude = ["*.vendor*"]
 
 [tool.ruff]
+extend-exclude = ["src/segmentwright_scribe/haas/vendor"]
 line-length = 100
 target-version = "py312"
 
@@ -44,3 +46,5 @@ testpaths = ["tests"]
 
 [tool.setuptools.package-data]
 "segmentwright_scribe.local" = ["*.lock", "*.in"]
+
+"segmentwright_scribe.haas" = ["vendor/*", "vendor/src/haas_asr/*.py"]
