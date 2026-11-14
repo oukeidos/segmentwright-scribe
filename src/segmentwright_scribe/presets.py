@@ -19,7 +19,7 @@ class Preset:
 PRESETS = {
     "haas-ja": Preset(
         model="third-intelligence/Haas-ja-v1.0",
-        description="Offline Japanese Haas transcription with FireRedVAD chunks (beta)",
+        description="Offline Japanese Haas transcription with Nemotron speaker-turn chunks (beta)",
         output_version="haas-ja-transcript-v1",
         request_options={},
         output_mode="local",

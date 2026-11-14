@@ -58,31 +58,64 @@ def run(config) -> None:
         max_chunk_sec=config.max_chunk_sec,
         min_chunk_sec=0,
     )
-    plan = plan_chunks(
-        duration_sec=duration,
-        speech_segments=speech.speech_segments,
-        source_id=source_id,
-        config=planner,
-    )
-    bounds = [[c.start_sample, c.end_sample] for c in plan.chunks]
-    validate_bounds(bounds, samples)
-    if any(b - a > round(config.max_chunk_sec * SAMPLE_RATE) for a, b in bounds):
-        raise ValueError("Rounded chunk plan exceeds configured maximum")
-    atomic_json(
-        config.artifacts_dir / "chunk_manifest.json",
-        {
+    if config.haas_speaker_split:
+        policy = POLICY
+        directory = Path(installation["directory"])
+        request = config.artifacts_dir / "speaker-request.json"
+        result = config.artifacts_dir / "speaker-plan.json"
+        segments = speech.speech_segments
+        gaps = [
+            round((left.end_sec + right.start_sec) * SAMPLE_RATE / 2)
+            for left, right in zip(segments, segments[1:], strict=False)
+            if right.start_sec - left.end_sec >= 0.08
+        ]
+        atomic_json(
+            request,
+            {
+                "audio": str(audio),
+                "model": installation["diar_path"],
+                "target": max(1, round(config.target_chunk_sec * SAMPLE_RATE)),
+                "maximum": max(1, round(config.max_chunk_sec * SAMPLE_RATE)),
+                "gaps": gaps,
+            },
+        )
+        execute(
+            [
+                str(directory / "runtime/.venv/bin/python"),
+                "-I",
+                str(Path(__file__).with_name("speaker.py")),
+                str(request),
+                str(result),
+            ],
+            log=config.artifacts_dir / "speaker.log",
+            timeout=config.timeout_sec or 3600,
+        )
+        manifest = json.loads(result.read_text())
+        bounds = manifest["bounds"]
+    else:
+        policy = "haas-ja-firered-dp-v1"
+        plan = plan_chunks(
+            duration_sec=duration,
+            speech_segments=speech.speech_segments,
+            source_id=source_id,
+            config=planner,
+        )
+        bounds = [[c.start_sample, c.end_sample] for c in plan.chunks]
+        manifest = {
             "bounds": bounds,
-            "sample_rate": SAMPLE_RATE,
-            "planner": asdict(planner),
             "forced_count": plan.forced_count,
             "split_times": plan.split_times,
             "candidates": [asdict(c) for c in plan.candidates],
-        },
-    )
+        }
+    validate_bounds(bounds, samples)
+    if any(b - a > round(config.max_chunk_sec * SAMPLE_RATE) for a, b in bounds):
+        raise ValueError("Rounded chunk plan exceeds configured maximum")
+    manifest.update(policy=policy, sample_rate=SAMPLE_RATE, planner=asdict(planner))
+    atomic_json(config.artifacts_dir / "chunk_manifest.json", manifest)
     key = {
         "source": source_id,
         "profile": installation["profile"],
-        "policy": POLICY,
+        "policy": policy,
         "language": "ja",
         "model": MODEL_REPO,
         "revision": MODEL_REVISION,
@@ -148,7 +181,7 @@ def run(config) -> None:
         "producer": "segmentwright-scribe",
         "backend": "haas-ja",
         "preset": "haas-ja",
-        "policy": POLICY,
+        "policy": policy,
         "runtime_profile": installation["profile"],
         "source_id": source_id,
         "model": MODEL_REPO,
@@ -167,7 +200,7 @@ def run(config) -> None:
             "status": "success",
             "duration_sec": duration,
             "chunk_count": len(chunks),
-            "forced_count": plan.forced_count,
+            "forced_count": manifest["forced_count"],
             "empty_chunks": empty,
             "worker": stats,
             "cache_fingerprint": fingerprint,

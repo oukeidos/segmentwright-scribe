@@ -94,7 +94,7 @@ def test_haas_cloud_isolation_and_cache(tmp_path, monkeypatch):
     import segmentwright_scribe.pipeline as pipeline
     from segmentwright_scribe.vad import VadResult, VadSegment
 
-    c = config(tmp_path)
+    c = config(tmp_path, "--no-haas-speaker-split")
     install = {
         "profile": "test",
         "directory": str(tmp_path / "install"),
@@ -162,3 +162,17 @@ main(["--list-presets"])
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert "haas-ja" in result.stdout
+
+
+def test_speaker_turn_threshold_and_midpoint(tmp_path):
+    import numpy as np
+
+    from segmentwright_scribe.haas.speaker import speaker_bounds
+
+    assert config(tmp_path).haas_speaker_split
+    assert not config(tmp_path, "--no-haas-speaker-split").haas_speaker_split
+    probs = np.zeros((70, 8))
+    probs[:20, 0] = 0.85
+    probs[21:36, 1] = 0.9
+    probs[40:60, 2] = 0.8
+    assert speaker_bounds(probs, 11200, [], 400000, 472000)["bounds"] == [[0, 4800], [4800, 11200]]

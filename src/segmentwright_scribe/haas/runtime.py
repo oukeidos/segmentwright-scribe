@@ -17,7 +17,14 @@ MODEL_REVISION = "660728d39019e5e065046154beca44ac9a66a540"
 MODEL_FILE = "Haas-ja-v1.0.nemo"
 MODEL_SHA256 = "c6ed38698300a371a86eadab4b56d5458f47623f7fc4a5f1e938b5adbe8458aa"
 VAD_REVISION = "7990aaccc6b7aec1e527743bd30201f2c4a03b8c"
-POLICY = "haas-ja-firered-dp-v1"
+POLICY = "haas-ja-nemotron-b2-v1"
+DIAR_REPO = "nvidia/Nemotron-3-Diarization"
+DIAR_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
+DIAR_FILES = {
+    "config.json": "dd795ec07ffa09acf18d231aa3fa8642aa5c521760953754e02559a7413b6873",
+    "processor_config.json": "91726746788a024a2f0f2f699a6c3667f0d74e6a0e9288fc44fe3018e23af68e",
+    "model.safetensors": "c074d86335b3b794f8fa5edc25594558f128bdb3914d27806a3a5a2e44963cb6",
+}
 INSTALL_HINT = "segmentwright-scribe local install --preset haas-ja"
 
 
@@ -120,6 +127,13 @@ def install() -> dict:
             if digest(cached) != MODEL_SHA256:
                 raise RuntimeError("Haas weight checksum does not match pinned revision")
             shutil.copy2(cached, model_dir / MODEL_FILE)
+            diar_dir = model_dir / "diarization"
+            diar_dir.mkdir()
+            for name, checksum in DIAR_FILES.items():
+                cached = hf_hub_download(DIAR_REPO, name, revision=DIAR_REVISION)
+                if digest(Path(cached)) != checksum:
+                    raise RuntimeError(f"Unexpected Nemotron checksum for {name}")
+                shutil.copy2(cached, diar_dir / name)
             vad_dir = model_dir / "VAD"
             vad_dir.mkdir()
             for name in ("model.pth.tar", "cmvn.ark"):
@@ -141,6 +155,7 @@ def install() -> dict:
                 "model_repo": MODEL_REPO,
                 "model_revision": MODEL_REVISION,
                 "model_path": str(model_dir / MODEL_FILE),
+                "diar_path": str(diar_dir),
                 "vad_path": str(vad_dir),
                 "vad_revision": VAD_REVISION,
                 "files": {str(p.relative_to(directory)): digest(p) for p in paths},

@@ -54,6 +54,7 @@ class AppConfig:
     cache_enabled: bool
     overwrite: bool
     verbose: bool
+    haas_speaker_split: bool = True
     haas_batch_size: int = 4
     preset: str | None = None
     artifacts_explicit: bool = True
@@ -220,6 +221,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Haas inference batch size (default: 4); only for --preset haas-ja.",
     )
+    optional.add_argument(
+        "--no-haas-speaker-split",
+        action="store_true",
+        help="Use FireRedVAD-only chunks for --preset haas-ja.",
+    )
     return parser
 
 
@@ -231,6 +237,8 @@ def build_config(args: argparse.Namespace, *, now: datetime | None = None) -> Ap
         raise ConfigError(f"Unknown preset: {preset}")
     if getattr(args, "haas_batch_size", None) is not None and preset != "haas-ja":
         raise ConfigError("--haas-batch-size requires --preset haas-ja")
+    if getattr(args, "no_haas_speaker_split", False) and preset != "haas-ja":
+        raise ConfigError("--no-haas-speaker-split requires --preset haas-ja")
     input_path = normalize_path(args.input)
     output_path = normalize_path(args.output)
     artifacts_dir = (
@@ -271,6 +279,7 @@ def build_config(args: argparse.Namespace, *, now: datetime | None = None) -> Ap
             if args.min_retry_split_sec is not None
             else (1.0 if preset == "haas-ja" else DEFAULT_MIN_RETRY_SPLIT_SEC)
         ),
+        haas_speaker_split=not getattr(args, "no_haas_speaker_split", False),
         haas_batch_size=(
             4 if getattr(args, "haas_batch_size", None) is None else args.haas_batch_size
         ),

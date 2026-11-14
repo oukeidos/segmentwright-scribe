@@ -241,7 +241,7 @@ isolated worker environments and model weights; Haas also requires BF16 support.
 | Preset | Languages | Transcription |
 | --- | --- | --- |
 | `local` | English, Japanese | `ibm-granite/granite-speech-5.0-470m-turboctc` initial transcript; `Qwen/Qwen3-ASR-1.7B` recognition and `Qwen/Qwen3-ForcedAligner-0.6B` alignment of selected speech gaps. |
-| `haas-ja` | Japanese | `third-intelligence/Haas-ja-v1.0` full transcription with `FireRedTeam/FireRedVAD` chunks (target 25s, maximum 29.5s), BF16 and batch 4. |
+| `haas-ja` | Japanese | `third-intelligence/Haas-ja-v1.0` full transcription with `nvidia/Nemotron-3-Diarization` speaker-turn chunks and FireRedVAD splits for long turns (target 25s, maximum 29.5s), BF16 and batch 4. |
 
 Both presets use `FireRedTeam/FireRedVAD` for voice activity detection.
 
@@ -258,6 +258,8 @@ segmentwright-scribe local install --preset haas-ja
 segmentwright-scribe local doctor --preset haas-ja
 segmentwright-scribe input.mp4 transcript.json --preset haas-ja --language ja
 ```
+
+Re-run the Haas install command to upgrade an existing runtime. Pass `--no-haas-speaker-split` to use the FireRedVAD-only planner.
 
 For Haas, use `--haas-batch-size 1` if GPU memory is limited. Both presets
 produce transcript chunks; subtitle segmentation and alignment are handled

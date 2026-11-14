@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1] - 2026-11-15
+
+- The `haas-ja` preset now splits audio at confident speaker changes using NVIDIA Nemotron 3 Diarization. Use `--no-haas-speaker-split` to keep the previous FireRedVAD-only chunking.
+
 ## [0.4.0] - 2026-11-02
 
 - Added the optional Japanese `haas-ja` preset with isolated Haas workers, FireRedVAD chunking, preset-specific installation and diagnostics, and configurable batch size.
