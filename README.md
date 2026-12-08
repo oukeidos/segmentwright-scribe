@@ -4,7 +4,7 @@ Segmentwright Scribe is a companion tool for Segmentwright: it transcribes audio
 or video into JSON that Segmentwright uses to create subtitles.
 
 Scribe splits audio with FireRedVAD and sends the chunks to OpenRouter, using
-`microsoft/mai-transcribe-2` by default. It runs independently during transcription;
+`microsoft/mai-transcribe-2.5` by default. It runs independently during transcription;
 then you pass the resulting JSON to Segmentwright with `--transcript`.
 
 ## Setup
@@ -86,13 +86,13 @@ Use `--preset NAME` for model-specific transcription and line breaks:
 
 | Preset | Output |
 | --- | --- |
-| `mai-transcribe-2` | Verbatim transcription, one line per server segment. |
+| `mai-transcribe-2.5` | MAI-Transcribe 2.5 verbatim transcription with profanity preserved, one line per server segment. |
 | `scribe-v2` | Original text with newlines at speaker changes. |
 | `qwen-3.8-omni-flash` | Subtitle-style lines, preserving returned text and line breaks. |
 
 ```bash
 uv run segmentwright-scribe --list-presets
-uv run segmentwright-scribe input.mp4 output.json --preset mai-transcribe-2 --language ja
+uv run segmentwright-scribe input.mp4 output.json --preset mai-transcribe-2.5 --language ja
 ```
 
 `--preset` and `--model` are mutually exclusive. Omitting both uses MAI without
@@ -179,7 +179,7 @@ Usage: `segmentwright-scribe INPUT OUTPUT [OPTIONS]`.
 | `--language {en,ja}` | `ja` | Language hint sent to the ASR model. |
 | `--preset PRESET` | None | Model-specific transcription options and line formatting; excludes `--model`. |
 | `--list-presets` | — | List available presets and exit. |
-| `--model MODEL` | `microsoft/mai-transcribe-2` | OpenRouter audio-input model ID; route discovered automatically. |
+| `--model MODEL` | `microsoft/mai-transcribe-2.5` | OpenRouter audio-input model ID; route discovered automatically. |
 | `--artifacts ARTIFACTS` | Temporary directory, deleted after the run | Preserve run artifacts at this path. |
 | `--env-file ENV_FILE` | `~/.segmentwright-scribe/.env` | Dotenv file used after process environment lookup. |
 | `--openrouter-api-key-env NAME` | `OPENROUTER_API_KEY` | Environment variable name containing the OpenRouter API key. |
@@ -238,10 +238,10 @@ Local presets run offline without an API key. They require Linux x86_64,
 an NVIDIA CUDA GPU, `uv`, `ffmpeg`, and `ffprobe`. Installation downloads
 isolated worker environments and model weights; Haas also requires BF16 support.
 
-| Preset | Languages | Transcription |
-| --- | --- | --- |
-| `local` | English, Japanese | `ibm-granite/granite-speech-5.0-470m-turboctc` initial transcript; `Qwen/Qwen3-ASR-1.7B` recognition and `Qwen/Qwen3-ForcedAligner-0.6B` alignment of selected speech gaps. |
-| `haas-ja` | Japanese | `third-intelligence/Haas-ja-v1.0` full transcription with `nvidia/Nemotron-3-Diarization` speaker-turn chunks and FireRedVAD splits for long turns (target 25s, maximum 29.5s), BF16 and batch 4. |
+| Preset    | Languages         | Transcription                                                                                                                                                                                     |
+| --------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `local`   | English, Japanese | `ibm-granite/granite-speech-5.0-470m-turboctc` initial transcript; `Qwen/Qwen3-ASR-1.7B` recognition and `Qwen/Qwen3-ForcedAligner-0.6B` alignment of selected speech gaps.                       |
+| `haas-ja` | Japanese          | `third-intelligence/Haas-ja-v1.0` full transcription with `nvidia/Nemotron-3-Diarization` speaker-turn chunks and FireRedVAD splits for long turns (target 25s, maximum 29.5s), BF16 and batch 4. |
 
 Both presets use `FireRedTeam/FireRedVAD` for voice activity detection.
 

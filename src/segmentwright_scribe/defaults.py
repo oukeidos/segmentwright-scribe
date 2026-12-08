@@ -15,7 +15,7 @@ SUPPORTED_INPUT_EXTENSIONS = {
 SUPPORTED_LANGUAGES = {"ja", "en"}
 
 DEFAULT_LANGUAGE = "ja"
-DEFAULT_MODEL = "microsoft/mai-transcribe-2"
+DEFAULT_MODEL = "microsoft/mai-transcribe-2.5"
 DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_OPENROUTER_API_KEY_ENV = "OPENROUTER_API_KEY"
 DEFAULT_ENV_FILE = Path("~/.segmentwright-scribe/.env")

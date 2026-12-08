@@ -21,7 +21,7 @@ def make_args(tmp_path: Path, **overrides: object) -> argparse.Namespace:
         "input": input_path,
         "output": tmp_path / "out.json",
         "language": "ja",
-        "model": "microsoft/mai-transcribe-2",
+        "model": None,
         "artifacts": None,
         "env_file": tmp_path / ".env",
         "openrouter_api_key_env": "OPENROUTER_API_KEY",
@@ -50,7 +50,8 @@ def test_build_config_applies_defaults(tmp_path: Path) -> None:
     )
 
     assert config.language == "ja"
-    assert config.model == "microsoft/mai-transcribe-2"
+    assert config.model == "microsoft/mai-transcribe-2.5"
+    assert config.preset is None
     assert config.openrouter_api_key_env == "OPENROUTER_API_KEY"
     assert config.artifacts_dir.name.startswith("segmentwright-scribe-input-20260627-010203-")
     assert not config.artifacts_explicit
@@ -67,7 +68,7 @@ def test_help_text_distinguishes_required_inputs_and_optional_defaults() -> None
     assert "optional flags" in help_text
     assert "--model" in help_text
     assert "microsoft/mai-" in help_text
-    assert "transcribe-2" in help_text
+    assert "transcribe-2.5" in help_text
     assert "--openrouter-api-key-env" in help_text
     assert "OPENROUTER_API_KEY" in help_text
     assert "Credential default" in help_text
@@ -143,18 +144,18 @@ def test_parser_selects_new_default_and_allows_previous_model():
 
 
 def test_preset_selection_and_conflict(tmp_path):
-    config = build_config(make_args(tmp_path, model=None, preset="mai-transcribe-2"))
-    assert config.model == "microsoft/mai-transcribe-2"
-    assert config.preset == "mai-transcribe-2"
+    config = build_config(make_args(tmp_path, model=None, preset="mai-transcribe-2.5"))
+    assert config.model == "microsoft/mai-transcribe-2.5"
+    assert config.preset == "mai-transcribe-2.5"
     with pytest.raises(SystemExit):
         build_parser().parse_args(
             [
                 "in.wav",
                 "out.json",
                 "--preset",
-                "mai-transcribe-2",
+                "mai-transcribe-2.5",
                 "--model",
-                "microsoft/mai-transcribe-2",
+                "microsoft/mai-transcribe-2.5",
             ]
         )
     with pytest.raises(SystemExit):
@@ -165,7 +166,7 @@ def test_list_presets_needs_no_files_or_credentials(capsys):
     with pytest.raises(SystemExit) as exc:
         build_parser().parse_args(["--list-presets"])
     assert exc.value.code == 0
-    assert "mai-transcribe-2" in capsys.readouterr().out
+    assert "mai-transcribe-2.5" in capsys.readouterr().out
 
 
 def test_scribe_preset_resolves_model(tmp_path):

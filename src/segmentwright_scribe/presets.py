@@ -43,9 +43,9 @@ PRESETS = {
             "provider": {"require_parameters": True},
         },
     ),
-    "mai-transcribe-2": Preset(
-        model="microsoft/mai-transcribe-2",
-        description="Verbatim transcription with speaker-based line breaks",
+    "mai-transcribe-2.5": Preset(
+        model="microsoft/mai-transcribe-2.5",
+        description="Verbatim transcription with profanity preserved and speaker-based line breaks",
         output_version="server-segment-lines-v1",
         request_options={
             "response_format": "verbose_json",
@@ -54,6 +54,7 @@ PRESETS = {
                 "options": {
                     "azure": {
                         "diarization": {"enabled": True},
+                        "profanityFilterMode": "None",
                         "enhancedMode": {"modelOptions": {"transcribeStyle": "verbatim"}},
                     }
                 }

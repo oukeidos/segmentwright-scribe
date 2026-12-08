@@ -267,7 +267,7 @@ def test_request_profile_changes_with_route_and_prompt(monkeypatch):
 
 @pytest.mark.parametrize("lang", ["en", "ja"])
 def test_mai_preset_contract_and_segment_lines(tmp_path, lang):
-    model = "microsoft/mai-transcribe-2"
+    model = "microsoft/mai-transcribe-2.5"
     audio = tmp_path / "a.wav"
     audio.write_bytes(b"audio")
 
@@ -280,6 +280,8 @@ def test_mai_preset_contract_and_segment_lines(tmp_path, lang):
         assert body["response_format"] == "verbose_json"
         assert body["timestamp_granularities"] == ["segment"]
         opts = body["provider"]["options"]["azure"]
+        assert body["model"] == model
+        assert opts["profanityFilterMode"] == "None"
         assert opts["diarization"]["enabled"] is True
         assert opts["enhancedMode"]["modelOptions"]["transcribeStyle"] == "verbatim"
         return httpx.Response(
@@ -301,9 +303,9 @@ def test_mai_preset_contract_and_segment_lines(tmp_path, lang):
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
     assert t.request_profile(model, lang, 10) != t.request_profile(
-        model, lang, 10, preset="mai-transcribe-2"
+        model, lang, 10, preset="mai-transcribe-2.5"
     )
-    result = t.transcribe(AsrRequest("1", audio, model, lang, 10, "mai-transcribe-2"))
+    result = t.transcribe(AsrRequest("1", audio, model, lang, 10, "mai-transcribe-2.5"))
     assert result.text == "Hello.\nYes.\nAgain."
 
 

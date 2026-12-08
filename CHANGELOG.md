@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.2] - 2026-12-09
+
+- Updated the default OpenRouter model to `microsoft/mai-transcribe-2.5` and renamed `--preset mai-transcribe-2` to `--preset mai-transcribe-2.5`. The updated preset disables profanity masking for verbatim transcription with speaker-based line breaks.
+
 ## [0.4.1] - 2026-11-15
 
 - The `haas-ja` preset now splits audio at confident speaker changes using NVIDIA Nemotron 3 Diarization. Use `--no-haas-speaker-split` to keep the previous FireRedVAD-only chunking.
