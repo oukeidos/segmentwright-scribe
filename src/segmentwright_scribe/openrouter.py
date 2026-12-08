@@ -144,6 +144,21 @@ class OpenRouterTranscriber:
                 if response.status_code in {429, 500, 502, 503, 504} and attempt < attempts:
                     continue
                 if response.status_code >= 400:
+                    if (
+                        response.status_code == 400
+                        and request.model == PRESETS["qwen-audio-3.1-asr-flash"].model
+                        and route["endpoint"] == "/audio/transcriptions"
+                    ):
+                        raw = qwen_no_words_response(response)
+                        if raw is not None:
+                            return AsrResult(
+                                request_id=request.request_id,
+                                text="",
+                                raw_response=raw,
+                                elapsed_sec=round(time.monotonic() - started, 3),
+                                attempts=attempt,
+                                status_code=response.status_code,
+                            )
                     raise OpenRouterError(
                         f"OpenRouter transcription failed with HTTP {response.status_code}: "
                         f"{response.text[:500]}"
@@ -179,11 +194,14 @@ class OpenRouterTranscriber:
                 else:
                     if request.preset:
                         mode = PRESETS[request.preset].output_mode
-                        text = (
-                            speaker_word_lines(data)
-                            if mode == "speaker_words"
-                            else segment_lines(data)
-                        )
+                        if mode == "speaker_words":
+                            text = speaker_word_lines(data)
+                        elif mode == "text":
+                            text = data.get("text")
+                            if not isinstance(text, str):
+                                raise OpenRouterError("Preset requires text in the response")
+                        else:
+                            text = segment_lines(data)
                     else:
                         text = extract_response_text(data)
                 return AsrResult(
@@ -207,6 +225,21 @@ class OpenRouterTranscriber:
         raise OpenRouterError(
             f"OpenRouter transcription failed after {attempts} attempt(s): {last_error}"
         ) from last_error
+
+
+def qwen_no_words_response(response: httpx.Response) -> dict[str, Any] | None:
+    try:
+        data = response.json()
+    except ValueError:
+        return None
+    error = data.get("error") if isinstance(data, dict) else None
+    if (
+        isinstance(error, dict)
+        and error.get("code") == 400
+        and error.get("message") == "HTTP 400: ASR_RESPONSE_HAVE_NO_WORDS"
+    ):
+        return data
+    return None
 
 
 def build_payload(

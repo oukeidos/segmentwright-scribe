@@ -31,6 +31,13 @@ PRESETS = {
         request_options={},
         output_mode="local",
     ),
+    "qwen-audio-3.1-asr-flash": Preset(
+        model="qwen/qwen-audio-3.1-asr-flash",
+        description="Plain ASR text with timed empty chunks for no-speech responses",
+        output_mode="text",
+        output_version="qwen-asr-text-v1",
+        request_options={},
+    ),
     "qwen-3.8-omni-flash": Preset(
         model="qwen/qwen3.8-omni-flash",
         description="Subtitle lines as JSON strings; preserve returned text and line breaks",

@@ -3,6 +3,7 @@
 ## [0.4.2] - 2026-12-09
 
 - Updated the default OpenRouter model to `microsoft/mai-transcribe-2.5` and renamed `--preset mai-transcribe-2` to `--preset mai-transcribe-2.5`. The updated preset disables profanity masking for verbatim transcription with speaker-based line breaks.
+- Added the optional `qwen-audio-3.1-asr-flash` preset. When this model returns HTTP 400 `ASR_RESPONSE_HAVE_NO_WORDS`, transcription preserves the chunk timestamps, records empty text, and continues with the next chunk.
 
 ## [0.4.1] - 2026-11-15
 

@@ -509,3 +509,32 @@ def test_qwen_metadata_route_mismatch_never_uploads(tmp_path):
             )
         )
     assert calls == ["GET"]
+
+
+@pytest.mark.parametrize(
+    "model,status,code,message",
+    [
+        ("qwen/qwen-audio-3.1-asr-flash", 400, 400, "Invalid audio format"),
+        ("qwen/qwen-audio-3.1-asr-flash", 400, 400, "HTTP 400: ASR_RESPONSE_HAVE_NO_WORDS_EXTRA"),
+        ("qwen/qwen-audio-3.1-asr-flash", 400, 403, "HTTP 400: ASR_RESPONSE_HAVE_NO_WORDS"),
+        ("qwen/qwen-audio-3.1-asr-flash", 503, 400, "HTTP 400: ASR_RESPONSE_HAVE_NO_WORDS"),
+        ("microsoft/mai-transcribe-2.5", 400, 400, "HTTP 400: ASR_RESPONSE_HAVE_NO_WORDS"),
+    ],
+)
+def test_no_words_exception_is_model_and_error_specific(tmp_path, model, status, code, message):
+    audio = tmp_path / "audio.wav"
+    audio.write_bytes(b"audio")
+    preset = model.split("/")[1]
+
+    def handler(request):
+        if request.method == "GET":
+            return catalog(model)
+        return httpx.Response(status, json={"error": {"code": code, "message": message}})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        transcriber = OpenRouterTranscriber(
+            api_key="test", base_url="https://openrouter.test", max_retries=1, client=client
+        )
+        with pytest.raises(OpenRouterError, match=rf"after 2 attempt.*HTTP {status}") as error:
+            transcriber.transcribe(AsrRequest("1", audio, model, "en", 10, preset))
+        assert message in str(error.value)
