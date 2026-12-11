@@ -59,6 +59,7 @@ class AppConfig:
     preset: str | None = None
     artifacts_explicit: bool = True
     cache_explicit: bool = False
+    cohere_batch_size: int = 8
 
 
 class ListPresetsAction(argparse.Action):
@@ -80,9 +81,9 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=(
             "Credential default: the API key is read from the environment variable named by "
             "--openrouter-api-key-env. If it is not in the process environment, the same name is "
-            "looked up in --env-file. The local preset needs no API key. "
-            "Optional local setup: segmentwright-scribe local install; "
-            "diagnostics: segmentwright-scribe local doctor."
+            "looked up in --env-file. Local presets need no API key. "
+            "Granite + Qwen setup: segmentwright-scribe local install --preset granite-qwen. "
+            "Diagnostics: segmentwright-scribe local doctor --preset granite-qwen."
         ),
     )
     required = parser.add_argument_group("required positional arguments")
@@ -226,6 +227,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Use FireRedVAD-only chunks for --preset haas-ja.",
     )
+    optional.add_argument(
+        "--cohere-batch-size",
+        type=int,
+        help="Cohere inference batch size (default: 8); only for --preset cohere.",
+    )
     return parser
 
 
@@ -239,6 +245,13 @@ def build_config(args: argparse.Namespace, *, now: datetime | None = None) -> Ap
         raise ConfigError("--haas-batch-size requires --preset haas-ja")
     if getattr(args, "no_haas_speaker_split", False) and preset != "haas-ja":
         raise ConfigError("--no-haas-speaker-split requires --preset haas-ja")
+    batch = getattr(args, "cohere_batch_size", None)
+    if batch is not None and preset != "cohere":
+        raise ConfigError("--cohere-batch-size requires --preset cohere")
+    maximum = {"haas-ja": 29.5, "cohere": 32.0}.get(preset, DEFAULT_MAX_CHUNK_SEC)
+    if args.max_chunk_sec is not None:
+        maximum = args.max_chunk_sec
+    target = {"haas-ja": 25.0, "cohere": maximum * 0.85}.get(preset, DEFAULT_TARGET_CHUNK_SEC)
     input_path = normalize_path(args.input)
     output_path = normalize_path(args.output)
     artifacts_dir = (
@@ -264,20 +277,13 @@ def build_config(args: argparse.Namespace, *, now: datetime | None = None) -> Ap
         firered_vad_model_dir=normalize_path(args.firered_vad_model_dir),
         firered_vad_auto_download=not args.no_firered_vad_auto_download,
         device=args.device,
-        target_chunk_sec=(
-            args.target_chunk_sec
-            if args.target_chunk_sec is not None
-            else (25.0 if preset == "haas-ja" else DEFAULT_TARGET_CHUNK_SEC)
-        ),
-        max_chunk_sec=(
-            args.max_chunk_sec
-            if args.max_chunk_sec is not None
-            else (29.5 if preset == "haas-ja" else DEFAULT_MAX_CHUNK_SEC)
-        ),
+        cohere_batch_size=8 if batch is None else batch,
+        target_chunk_sec=args.target_chunk_sec if args.target_chunk_sec is not None else target,
+        max_chunk_sec=maximum,
         min_retry_split_sec=(
             args.min_retry_split_sec
             if args.min_retry_split_sec is not None
-            else (1.0 if preset == "haas-ja" else DEFAULT_MIN_RETRY_SPLIT_SEC)
+            else {"cohere": maximum / 3, "haas-ja": 1.0}.get(preset, DEFAULT_MIN_RETRY_SPLIT_SEC)
         ),
         haas_speaker_split=not getattr(args, "no_haas_speaker_split", False),
         haas_batch_size=(
@@ -334,6 +340,15 @@ def validate_config(config: AppConfig) -> None:
         raise ConfigError(f"Output file already exists; pass --overwrite: {config.output_path}")
     if config.artifacts_dir.exists() and config.artifacts_dir.is_file():
         raise ConfigError(f"Artifacts path is an existing file: {config.artifacts_dir}")
+    if config.preset == "cohere":
+        if config.device == "cpu":
+            raise ConfigError("--preset cohere requires CUDA")
+        if not 0 < config.target_chunk_sec <= config.max_chunk_sec <= 35:
+            raise ConfigError("Cohere requires 0 < target-chunk-sec <= max-chunk-sec <= 35")
+        if config.cohere_batch_size < 1:
+            raise ConfigError("--cohere-batch-size must be positive")
+        if not 0 < config.min_retry_split_sec <= config.max_chunk_sec:
+            raise ConfigError("Invalid Cohere minimum chunk length")
     if config.preset == "haas-ja":
         if config.language != "ja":
             raise ConfigError("--preset haas-ja requires --language ja")
@@ -358,7 +373,7 @@ def validate_config(config: AppConfig) -> None:
 
 
 def validate_path_collisions(config: AppConfig) -> None:
-    if config.preset in {"local", "haas-ja"}:
+    if config.preset in {"granite-qwen", "haas-ja", "cohere"}:
         from .local.runtime import home
 
         root = home()

@@ -1,6 +1,6 @@
 [project]
 name = "segmentwright-scribe"
-version = "0.4.2"
+version = "0.5.0"
 description = "Generate Segmentwright-compatible transcript chunk JSON through OpenRouter ASR."
 readme = "README.md"
 authors = [{name = "oukeidos"}]
@@ -48,3 +48,5 @@ testpaths = ["tests"]
 "segmentwright_scribe.local" = ["*.lock", "*.in"]
 
 "segmentwright_scribe.haas" = ["vendor/*", "vendor/src/haas_asr/*.py"]
+
+"segmentwright_scribe.cohere" = ["*.lock", "*.in", "model.json"]

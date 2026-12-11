@@ -17,6 +17,13 @@ class Preset:
 
 
 PRESETS = {
+    "cohere": Preset(
+        model="CohereLabs/cohere-transcribe-2.0",
+        description="Offline Cohere Transcribe 2.0 for English and Japanese (beta)",
+        output_version="cohere-transcript-v1",
+        request_options={},
+        output_mode="local",
+    ),
     "haas-ja": Preset(
         model="third-intelligence/Haas-ja-v1.0",
         description="Offline Japanese Haas transcription with Nemotron speaker-turn chunks (beta)",
@@ -24,7 +31,7 @@ PRESETS = {
         request_options={},
         output_mode="local",
     ),
-    "local": Preset(
+    "granite-qwen": Preset(
         model="local/granite-qwen",
         description="Offline Granite transcription with one Qwen repair pass (beta)",
         output_version="local-transcript-v1",

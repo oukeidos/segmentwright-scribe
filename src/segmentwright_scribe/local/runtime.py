@@ -25,6 +25,7 @@ MODELS = {
     "vad": ("FireRedTeam/FireRedVAD", "7990aaccc6b7aec1e527743bd30201f2c4a03b8c"),
 }
 PACKAGE = Path(__file__).parent
+INSTALL_HINT = "segmentwright-scribe local install --preset granite-qwen"
 
 
 def digest(path: Path) -> str:
@@ -67,9 +68,7 @@ def atomic_json(path: Path, data: object) -> None:
 
 def supported() -> None:
     if platform.system() != "Linux" or platform.machine() != "x86_64":
-        raise RuntimeError(
-            "The local preset currently supports Linux x86_64 with NVIDIA CUDA only."
-        )
+        raise RuntimeError("Local presets currently support Linux x86_64 with NVIDIA CUDA only.")
 
 
 def clean_environment(*, offline: bool = True) -> dict[str, str]:
@@ -120,24 +119,20 @@ def load_installation(root: Path | None = None) -> dict:
     root = root or home()
     active = root / "active.json"
     if not active.is_file():
-        raise RuntimeError(
-            "Local runtime is not installed. Run: segmentwright-scribe local install"
-        )
+        raise RuntimeError(f"Granite + Qwen is not installed. Run: {INSTALL_HINT}")
     data = json.loads(active.read_text())
     if data.get("profile") != profile():
-        raise RuntimeError("Local runtime is outdated. Run: segmentwright-scribe local install")
+        raise RuntimeError(f"Granite + Qwen is outdated. Run: {INSTALL_HINT}")
     directory = Path(data["directory"])
     if not directory.resolve().is_relative_to(root / "installs"):
         raise RuntimeError("Invalid local installation path.")
     manifest = directory / "manifest.json"
     if digest(manifest) != data["manifest_sha256"]:
-        raise RuntimeError(
-            "Local installation manifest is damaged. Run: segmentwright-scribe local install"
-        )
+        raise RuntimeError(f"Granite + Qwen manifest is damaged. Run: {INSTALL_HINT}")
     result = json.loads(manifest.read_text())
     for key in ("granite", "qwen"):
         if not (directory / key / "bin/python").is_file():
-            raise RuntimeError(f"Missing {key} worker. Run: segmentwright-scribe local install")
+            raise RuntimeError(f"Missing {key} worker. Run: {INSTALL_HINT}")
     result["directory"] = str(directory)
     return result
 
@@ -266,7 +261,12 @@ def install() -> dict:
                     "manifest_sha256": digest(directory / "manifest.json"),
                 },
             )
-            return {"status": "ready", "profile": profile(), "home": str(root)}
+            return {
+                "status": "ready",
+                "preset": "granite-qwen",
+                "profile": profile(),
+                "home": str(root),
+            }
         except BaseException:
             # Preserve failed logs for diagnosis; never replace the active installation.
             print(
@@ -294,6 +294,7 @@ def doctor() -> dict:
         checks = probe(installation, Path(directory))
     return {
         "status": "ready",
+        "preset": "granite-qwen",
         "profile": profile(),
         "checks": checks,
         "free_disk_bytes": shutil.disk_usage(home()).free,

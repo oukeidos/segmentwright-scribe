@@ -13,7 +13,7 @@ You need:
 
 - `uv` and Python 3.12 (`uv` can manage Python for you).
 - `ffmpeg` and `ffprobe` on `PATH`.
-- An OpenRouter API key and network access for transcription and initial model downloads.
+- An OpenRouter API key for cloud transcription. [Local presets](#optional-local-transcription-beta) need network access for initial installation only.
 - A separate Segmentwright installation for the subtitle step.
 
 Run these commands from the Scribe repository directory:
@@ -237,22 +237,28 @@ licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Local presets run offline without an API key. They require Linux x86_64,
 an NVIDIA CUDA GPU, `uv`, `ffmpeg`, and `ffprobe`. Installation downloads
-isolated worker environments and model weights; Haas also requires BF16 support.
+isolated worker environments and model weights; Haas and Cohere require native BF16 support.
 
-| Preset    | Languages         | Transcription                                                                                                                                                                                     |
-| --------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `local`   | English, Japanese | `ibm-granite/granite-speech-5.0-470m-turboctc` initial transcript; `Qwen/Qwen3-ASR-1.7B` recognition and `Qwen/Qwen3-ForcedAligner-0.6B` alignment of selected speech gaps.                       |
-| `haas-ja` | Japanese          | `third-intelligence/Haas-ja-v1.0` full transcription with `nvidia/Nemotron-3-Diarization` speaker-turn chunks and FireRedVAD splits for long turns (target 25s, maximum 29.5s), BF16 and batch 4. |
+| Preset         | Languages         | Transcription |
+| -------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `granite-qwen` | English, Japanese | `ibm-granite/granite-speech-5.0-470m-turboctc` initial transcript; `Qwen/Qwen3-ASR-1.7B` recognition and `Qwen/Qwen3-ForcedAligner-0.6B` alignment of selected speech gaps. |
+| `haas-ja`      | Japanese          | `third-intelligence/Haas-ja-v1.0` full transcription with `nvidia/Nemotron-3-Diarization` speaker-turn chunks and FireRedVAD splits for long turns (target 25s, maximum 29.5s), BF16 and batch 4. |
+| `cohere`       | English, Japanese | `CohereLabs/cohere-transcribe-2.0` with FireRedVAD, independent chunks, BF16 and batch 8. |
 
-Both presets use `FireRedTeam/FireRedVAD` for voice activity detection.
+All local presets use `FireRedTeam/FireRedVAD` for voice activity detection.
 
-Install and check the preset you want to use:
+The `local install` and `local doctor` commands default to `granite-qwen` when you omit `--preset`.
 
 ```bash
 # Granite + Qwen
-segmentwright-scribe local install
-segmentwright-scribe local doctor
-segmentwright-scribe input.mp4 transcript.json --preset local --language ja
+segmentwright-scribe local install --preset granite-qwen
+segmentwright-scribe local doctor --preset granite-qwen
+segmentwright-scribe input.mp4 transcript.json --preset granite-qwen --language ja
+
+# Cohere Transcribe 2.0
+segmentwright-scribe local install --preset cohere
+segmentwright-scribe local doctor --preset cohere
+segmentwright-scribe input.mp4 transcript.json --preset cohere --language en
 
 # Haas Japanese
 segmentwright-scribe local install --preset haas-ja
@@ -262,9 +268,11 @@ segmentwright-scribe input.mp4 transcript.json --preset haas-ja --language ja
 
 Re-run the Haas install command to upgrade an existing runtime. Pass `--no-haas-speaker-split` to use the FireRedVAD-only planner.
 
-For Haas, use `--haas-batch-size 1` if GPU memory is limited. Both presets
-produce transcript chunks; subtitle segmentation and alignment are handled
-by downstream Segmentwright. Use `--artifacts DIR` to keep diagnostic files
+If GPU memory is limited, use `--haas-batch-size 1` for Haas or
+`--cohere-batch-size 1` for Cohere.
+
+All local presets produce transcript chunks. Segmentwright handles subtitle
+segmentation and alignment. Use `--artifacts DIR` to keep diagnostic files
 and `--cache-dir DIR` to reuse transcripts.
 
 Models and workers default to `~/.local/share/segmentwright-scribe/local`

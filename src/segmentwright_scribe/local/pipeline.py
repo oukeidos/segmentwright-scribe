@@ -1,4 +1,4 @@
-"""Bounded local preset orchestration; ML dependencies live in isolated workers."""
+"""Bounded Granite + Qwen orchestration; ML dependencies live in isolated workers."""
 
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ def run(config) -> None:
     supported()
     require_ffmpeg()
     if config.device == "cpu":
-        raise ValueError("--preset local requires CUDA; use --device auto or cuda.")
+        raise ValueError("--preset granite-qwen requires CUDA; use --device auto or cuda.")
     installation = load_installation()
     # Never allow job cleanup/output writes to collide with managed installations.
     root = home()
@@ -112,7 +112,7 @@ def run(config) -> None:
         vad = FireRedVadBackend(
             model_dir=Path(installation["models"]["vad"]["path"]) / "VAD", device="cpu"
         )
-        print("Local preset: detecting speech...", file=sys.stderr)
+        print("Granite + Qwen: detecting speech...", file=sys.stderr)
         try:
             speech = [[s.start_sec, s.end_sec] for s in vad.detect(audio).speech_segments]
         finally:
@@ -126,7 +126,7 @@ def run(config) -> None:
         }
         directory = Path(installation["directory"])
         for worker in ("granite", "qwen"):
-            print(f"Local preset: running {worker}...", file=sys.stderr)
+            print(f"Granite + Qwen: running {worker}...", file=sys.stderr)
             request = config.artifacts_dir / f"{worker}-request.json"
             output = config.artifacts_dir / f"{worker}-result.json"
             atomic_json(request, job)
@@ -157,8 +157,8 @@ def run(config) -> None:
             atomic_json(cache, {"key": key, "chunks": chunks, "audit": audit})
     metadata = {
         "producer": "segmentwright-scribe",
-        "backend": "local",
-        "preset": "local",
+        "backend": "granite-qwen",
+        "preset": "granite-qwen",
         "policy": POLICY,
         "runtime_profile": installation["profile"],
         "source_id": source_id,
@@ -189,4 +189,4 @@ def run(config) -> None:
             "candidate_count": len(audit),
         },
     )
-    print(f"Local preset: wrote {len(chunks)} chunks to {config.output_path}", file=sys.stderr)
+    print(f"Granite + Qwen: wrote {len(chunks)} chunks to {config.output_path}", file=sys.stderr)

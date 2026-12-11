@@ -97,3 +97,12 @@ NeMo, flash-linear-attention, Triton, PyTorch and their dependencies retain thei
 own licenses. Versions and distribution hashes are recorded in the bundled
 upstream `uv.lock`; weights and dependency binaries are not included in the
 Segmentwright Scribe wheel.
+
+## Optional Cohere worker
+
+The opt-in Cohere preset downloads [CohereLabs/cohere-transcribe-2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0/tree/8a0c7272cdf99168c6e10da85da28d532502f50c)
+separately. Its model card declares Apache-2.0. The Scribe wheel contains a
+checksum manifest and no model weights. The isolated environment uses PyTorch,
+TorchAudio, Transformers, Accelerate, SoundFile and their dependencies,
+including NVIDIA CUDA libraries. See `src/segmentwright_scribe/cohere/cohere.lock`
+for pinned versions and the installed distributions for their license terms.

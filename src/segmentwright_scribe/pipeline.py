@@ -59,12 +59,17 @@ def _run_with_artifacts(config: AppConfig) -> None:
 
 
 def _run_pipeline(config: AppConfig) -> None:
+    if config.preset == "cohere":
+        from .cohere.pipeline import run as run_cohere
+
+        run_cohere(config)
+        return
     if config.preset == "haas-ja":
         from .haas.pipeline import run as run_haas
 
         run_haas(config)
         return
-    if config.preset == "local":
+    if config.preset == "granite-qwen":
         from .local.pipeline import run as run_local
 
         run_local(config)

@@ -8,13 +8,21 @@ import sys
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="segmentwright-scribe local")
     parser.add_argument("command", choices=("install", "doctor"))
-    parser.add_argument("--preset", choices=("local", "haas-ja"), default="local")
+    parser.add_argument(
+        "--preset",
+        choices=("granite-qwen", "haas-ja", "cohere"),
+        default="granite-qwen",
+        help="Local preset to manage (default: granite-qwen).",
+    )
     args = parser.parse_args(argv)
-    if args.preset == "local":
-        from .local.runtime import main as legacy_main
+    if args.preset == "granite-qwen":
+        from .local.runtime import main as granite_main
 
-        return legacy_main([args.command])
-    from .haas import runtime
+        return granite_main([args.command])
+    if args.preset == "cohere":
+        from .cohere import runtime
+    else:
+        from .haas import runtime
 
     try:
         result = runtime.install() if args.command == "install" else runtime.doctor()

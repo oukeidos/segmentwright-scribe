@@ -20,7 +20,7 @@ def run(job):
     torch.set_num_threads(4)
     torch.manual_seed(0)
     if not torch.cuda.is_available():
-        raise RuntimeError("The local preset requires CUDA.")
+        raise RuntimeError("The granite-qwen preset requires CUDA.")
     audio, sr = sf.read(job["audio"], dtype="float32")
     if sr != 16000 or audio.ndim != 1 or not len(audio) or not np.isfinite(audio).all():
         raise ValueError("Expected finite, nonempty mono 16 kHz audio.")

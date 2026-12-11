@@ -50,7 +50,9 @@ def test_local_config_and_pipeline_do_not_require_cloud_key(tmp_path, monkeypatc
     source = tmp_path / "input.wav"
     source.write_bytes(b"audio")
     config = build_config(
-        build_parser().parse_args([str(source), str(tmp_path / "out.json"), "--preset", "local"])
+        build_parser().parse_args(
+            [str(source), str(tmp_path / "out.json"), "--preset", "granite-qwen"]
+        )
     )
     monkeypatch.setattr(
         pipeline, "resolve_openrouter_api_key", lambda _: pytest.fail("cloud key read")
@@ -58,7 +60,7 @@ def test_local_config_and_pipeline_do_not_require_cloud_key(tmp_path, monkeypatc
     calls = []
     monkeypatch.setattr(local, "run", lambda config: calls.append(config.preset))
     pipeline.run_pipeline(config)
-    assert calls == ["local"]
+    assert calls == ["granite-qwen"]
     assert not config.artifacts_dir.exists()
 
 
@@ -188,7 +190,7 @@ def test_runtime_collision_rejected_before_writing(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="overlap"):
         build_config(
             build_parser().parse_args(
-                [str(source), str(tmp_path / "runtime/out.json"), "--preset", "local"]
+                [str(source), str(tmp_path / "runtime/out.json"), "--preset", "granite-qwen"]
             )
         )
     assert not (tmp_path / "runtime").exists()
@@ -205,7 +207,7 @@ def test_local_cache_hit_skips_all_workers(tmp_path, monkeypatch):
                 str(source),
                 str(tmp_path / "out.json"),
                 "--preset",
-                "local",
+                "granite-qwen",
                 "--artifacts",
                 str(tmp_path / "artifacts"),
                 "--cache-dir",
@@ -261,7 +263,9 @@ def test_local_cache_hit_skips_all_workers(tmp_path, monkeypatch):
     monkeypatch.setattr(local, "execute", lambda *a, **k: pytest.fail("worker on cache hit"))
     monkeypatch.setattr(local, "FireRedVadBackend", lambda **k: pytest.fail("VAD on cache hit"))
     local.run(config)
-    assert json.loads(config.output_path.read_text())["metadata"]["cache_hit"]
+    metadata = json.loads(config.output_path.read_text())["metadata"]
+    assert metadata["cache_hit"]
+    assert metadata["preset"] == metadata["backend"] == "granite-qwen"
 
 
 def test_local_failure_cleans_temporary_work(tmp_path, monkeypatch):
@@ -271,7 +275,9 @@ def test_local_failure_cleans_temporary_work(tmp_path, monkeypatch):
     source = tmp_path / "input.wav"
     source.write_bytes(b"audio")
     config = build_config(
-        build_parser().parse_args([str(source), str(tmp_path / "out.json"), "--preset", "local"])
+        build_parser().parse_args(
+            [str(source), str(tmp_path / "out.json"), "--preset", "granite-qwen"]
+        )
     )
     used = []
 
@@ -299,3 +305,21 @@ def test_utf8_and_blank_separated_repeats_are_preserved():
     assert full == "全" and not error and len(units) == 1 and units[0]["start"] == 0
     full, units, error = units_from_ids([1, 1, 0, 1], lambda ids: "あ" * len(ids), "ja", 0)
     assert full == "ああ" and len(units) == 2 and not error
+
+
+def test_granite_management_and_removed_name(monkeypatch, capsys):
+    from segmentwright_scribe.local import runtime
+
+    calls = []
+    monkeypatch.setattr(runtime, "main", lambda args: calls.append(args) or 0)
+    for action in ("install", "doctor"):
+        assert main(["local", action, "--preset", "granite-qwen"]) == 0
+        assert main(["local", action]) == 0
+        with pytest.raises(SystemExit) as error:
+            main(["local", action, "--preset", "local"])
+        assert error.value.code == 2
+    assert calls == [["install"], ["install"], ["doctor"], ["doctor"]]
+    with pytest.raises(SystemExit) as error:
+        build_parser().parse_args(["input.wav", "out.json", "--preset", "local"])
+    assert error.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err

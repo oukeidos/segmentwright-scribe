@@ -13,7 +13,7 @@ if sys.argv[1] == "granite":
 else:
     from qwen_asr import Qwen3ASRModel, Qwen3ForcedAligner  # noqa: F401
 if not torch.cuda.is_available():
-    raise RuntimeError("CUDA is unavailable. The local preset requires a supported NVIDIA GPU.")
+    raise RuntimeError("The granite-qwen preset requires an NVIDIA GPU with CUDA.")
 x = torch.ones((32, 32), device="cuda")
 assert float((x @ x)[0, 0]) == 32
 Path(sys.argv[2]).write_text(

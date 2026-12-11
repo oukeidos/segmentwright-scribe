@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.0] - 2026-12-11
+
+- Added the optional `cohere` preset for local English and Japanese transcription with Cohere Transcribe 2.0 and automatic retries for repetitive output.
+- Renamed `--preset local` to `--preset granite-qwen` and removed the old name.
+
 ## [0.4.2] - 2026-12-09
 
 - Updated the default OpenRouter model to `microsoft/mai-transcribe-2.5` and renamed `--preset mai-transcribe-2` to `--preset mai-transcribe-2.5`. The updated preset disables profanity masking for verbatim transcription with speaker-based line breaks.
