@@ -69,7 +69,7 @@ def _run_pipeline(config: AppConfig) -> None:
 
         run_haas(config)
         return
-    if config.preset == "granite-qwen":
+    if config.preset == "granite":
         from .local.pipeline import run as run_local
 
         run_local(config)

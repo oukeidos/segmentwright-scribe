@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.0] - 2026-12-12
+
+- Replaced `--preset granite-qwen` with `--preset granite`, which uses Granite for transcription and selective retries of speech gaps and empty chunks.
+
 ## [0.5.0] - 2026-12-11
 
 - Added the optional `cohere` preset for local English and Japanese transcription with Cohere Transcribe 2.0 and automatic retries for repetitive output.

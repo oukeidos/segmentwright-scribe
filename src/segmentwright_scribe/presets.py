@@ -31,9 +31,9 @@ PRESETS = {
         request_options={},
         output_mode="local",
     ),
-    "granite-qwen": Preset(
-        model="local/granite-qwen",
-        description="Offline Granite transcription with one Qwen repair pass (beta)",
+    "granite": Preset(
+        model="local/granite",
+        description="Offline Granite transcription with selective Granite gap repair (beta)",
         output_version="local-transcript-v1",
         request_options={},
         output_mode="local",

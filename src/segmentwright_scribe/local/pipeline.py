@@ -1,4 +1,4 @@
-"""Bounded Granite + Qwen orchestration; ML dependencies live in isolated workers."""
+"""Bounded Granite orchestration; ML dependencies live in isolated workers."""
 
 from __future__ import annotations
 
@@ -8,64 +8,19 @@ import re
 import sys
 from pathlib import Path
 
+from ..chunking import ChunkPlannerConfig, plan_chunks
 from ..media import hash_file, normalize_to_wav, probe_duration, require_ffmpeg
 from ..transcript_chunks import validate_transcript_chunks_payload, write_transcript_chunks
 from ..vad import FireRedVadBackend
 from .runtime import POLICY, atomic_json, execute, home, load_installation, supported
-from .worker_core import core, norm
 
 
-def merge(base: dict, repairs: list[dict]) -> tuple[list[dict], list[dict]]:
-    chunks = [dict(c) for c in base["chunks"]]
-    edits: dict[int, list] = {}
-    audit = []
-    repaired = {r["candidate"]["id"]: r for r in repairs}
-    for c in base["candidates"]:
-        text = ""
-        if c["insert_at"] is None:
-            reason = "ambiguous_anchor"
-        else:
-            row = repaired[c["id"]]
-            text, detail = core(row, c)
-            value = norm(text)
-            left, right = norm(c["left"]), norm(c["right"])
-            reason = detail["reason"]
-            if row["token_cap"]:
-                reason = "token_cap"
-            elif not reason:
-                if len(value) < 2:
-                    reason = "empty_or_short"
-                elif len(value) > 20 * (c["end_sample"] - c["start_sample"]) / 16000:
-                    reason = "excessive_rate"
-                elif value in left + right:
-                    reason = "duplicate"
-                elif any(
-                    value[:k] == left[-k:] for k in range(2, min(len(value), len(left)) + 1)
-                ) or any(
-                    value[-k:] == right[:k] for k in range(2, min(len(value), len(right)) + 1)
-                ):
-                    reason = "boundary_overlap"
-            if not reason:
-                edits.setdefault(c["chunk_index"], []).append((c["insert_at"], c["id"], text))
-        audit.append({"id": c["id"], "accepted": reason is None, "reason": reason, "text": text})
-    for i, chunk in enumerate(chunks):
-        old = chunk["text"]
-        cursor = 0
-        parts = []
-        for pos, _, text in sorted(edits.get(i, [])):
-            if pos < cursor or pos > len(old):
-                raise ValueError("Invalid local insertion anchor.")
-            parts.extend([old[cursor:pos], "\n" + text + "\n"])
-            cursor = pos
-        parts.append(old[cursor:])
-        combined = "".join(parts)
-        chunk["text"] = "\n".join(
-            s.strip() for s in re.split(r"(?<=[.!?。！？])\s*|\n+", combined) if s.strip()
-        )
-        if re.sub(r"\s+", "", combined) != re.sub(r"\s+", "", chunk["text"]):
-            raise ValueError("Local formatting changed source text.")
-        chunk["metadata"] = {"policy": POLICY, "repairs": len(edits.get(i, []))}
-    return chunks, audit
+def format_chunks(result: dict) -> list[dict]:
+    chunks = []
+    for chunk in result["chunks"]:
+        lines = re.split(r"(?<=[.!?。！？])\s*|\n+", chunk["text"])
+        chunks.append({**chunk, "text": "\n".join(line.strip() for line in lines if line.strip())})
+    return chunks
 
 
 def validate_coverage(chunks: list[dict], duration: float) -> None:
@@ -80,7 +35,7 @@ def run(config) -> None:
     supported()
     require_ffmpeg()
     if config.device == "cpu":
-        raise ValueError("--preset granite-qwen requires CUDA; use --device auto or cuda.")
+        raise ValueError("--preset granite requires CUDA; use --device auto or cuda.")
     installation = load_installation()
     # Never allow job cleanup/output writes to collide with managed installations.
     root = home()
@@ -112,41 +67,44 @@ def run(config) -> None:
         vad = FireRedVadBackend(
             model_dir=Path(installation["models"]["vad"]["path"]) / "VAD", device="cpu"
         )
-        print("Granite + Qwen: detecting speech...", file=sys.stderr)
+        print("Granite: detecting speech...", file=sys.stderr)
         try:
-            speech = [[s.start_sec, s.end_sec] for s in vad.detect(audio).speech_segments]
+            segments = vad.detect(audio).speech_segments
+            speech = [[s.start_sec, s.end_sec] for s in segments]
         finally:
             vad.close()
         atomic_json(config.artifacts_dir / "vad.json", {"speech": speech})
+        plan = plan_chunks(
+            duration_sec=duration,
+            speech_segments=segments,
+            source_id=source_id,
+            config=ChunkPlannerConfig(target_chunk_sec=17, max_chunk_sec=20, min_chunk_sec=20 / 3),
+        )
         job = {
+            "bounds": [[c.start_sample, c.end_sample] for c in plan.chunks],
             "audio": str(audio),
             "language": config.language,
             "models": installation["models"],
             "speech": speech,
         }
         directory = Path(installation["directory"])
-        for worker in ("granite", "qwen"):
-            print(f"Granite + Qwen: running {worker}...", file=sys.stderr)
-            request = config.artifacts_dir / f"{worker}-request.json"
-            output = config.artifacts_dir / f"{worker}-result.json"
-            atomic_json(request, job)
-            execute(
-                [
-                    str(directory / worker / "bin/python"),
-                    "-I",
-                    str(directory / f"worker_{worker}.py"),
-                    str(request),
-                    str(output),
-                ],
-                log=config.artifacts_dir / f"{worker}.log",
-                timeout=config.timeout_sec or 3600,
-            )
-            result = json.loads(output.read_text())
-            if worker == "granite":
-                base = result
-                job["candidates"] = base["candidates"]
-            else:
-                chunks, audit = merge(base, result)
+        request = config.artifacts_dir / "granite-request.json"
+        output = config.artifacts_dir / "granite-result.json"
+        atomic_json(request, job)
+        execute(
+            [
+                str(directory / "granite/bin/python"),
+                "-I",
+                str(directory / "worker_granite.py"),
+                str(request),
+                str(output),
+            ],
+            log=config.artifacts_dir / "granite.log",
+            timeout=config.timeout_sec or 3600,
+        )
+        result = json.loads(output.read_text())
+        chunks = format_chunks(result)
+        audit = result["audit"]
         validate_transcript_chunks_payload(
             {"version": 1, "language": config.language, "chunks": chunks},
             duration_sec=duration,
@@ -157,8 +115,8 @@ def run(config) -> None:
             atomic_json(cache, {"key": key, "chunks": chunks, "audit": audit})
     metadata = {
         "producer": "segmentwright-scribe",
-        "backend": "granite-qwen",
-        "preset": "granite-qwen",
+        "backend": "granite",
+        "preset": "granite",
         "policy": POLICY,
         "runtime_profile": installation["profile"],
         "source_id": source_id,
@@ -189,4 +147,4 @@ def run(config) -> None:
             "candidate_count": len(audit),
         },
     )
-    print(f"Granite + Qwen: wrote {len(chunks)} chunks to {config.output_path}", file=sys.stderr)
+    print(f"Granite: wrote {len(chunks)} chunks to {config.output_path}", file=sys.stderr)

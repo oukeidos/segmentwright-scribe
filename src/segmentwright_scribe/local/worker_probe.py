@@ -7,13 +7,10 @@ from pathlib import Path
 import torch
 import torchaudio
 import transformers
+from transformers import AutoModelForCTC, AutoProcessor  # noqa: F401
 
-if sys.argv[1] == "granite":
-    from transformers import AutoModelForCTC, AutoProcessor  # noqa: F401
-else:
-    from qwen_asr import Qwen3ASRModel, Qwen3ForcedAligner  # noqa: F401
 if not torch.cuda.is_available():
-    raise RuntimeError("The granite-qwen preset requires an NVIDIA GPU with CUDA.")
+    raise RuntimeError("The granite preset requires an NVIDIA GPU with CUDA.")
 x = torch.ones((32, 32), device="cuda")
 assert float((x @ x)[0, 0]) == 32
 Path(sys.argv[2]).write_text(

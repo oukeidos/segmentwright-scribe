@@ -82,8 +82,8 @@ def build_parser() -> argparse.ArgumentParser:
             "Credential default: the API key is read from the environment variable named by "
             "--openrouter-api-key-env. If it is not in the process environment, the same name is "
             "looked up in --env-file. Local presets need no API key. "
-            "Granite + Qwen setup: segmentwright-scribe local install --preset granite-qwen. "
-            "Diagnostics: segmentwright-scribe local doctor --preset granite-qwen."
+            "Granite setup: segmentwright-scribe local install --preset granite. "
+            "Diagnostics: segmentwright-scribe local doctor --preset granite."
         ),
     )
     required = parser.add_argument_group("required positional arguments")
@@ -373,7 +373,7 @@ def validate_config(config: AppConfig) -> None:
 
 
 def validate_path_collisions(config: AppConfig) -> None:
-    if config.preset in {"granite-qwen", "haas-ja", "cohere"}:
+    if config.preset in {"granite", "haas-ja", "cohere"}:
         from .local.runtime import home
 
         root = home()

@@ -10,12 +10,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument("command", choices=("install", "doctor"))
     parser.add_argument(
         "--preset",
-        choices=("granite-qwen", "haas-ja", "cohere"),
-        default="granite-qwen",
-        help="Local preset to manage (default: granite-qwen).",
+        choices=("granite", "haas-ja", "cohere"),
+        default="granite",
+        help="Local preset to manage (default: granite).",
     )
     args = parser.parse_args(argv)
-    if args.preset == "granite-qwen":
+    if args.preset == "granite":
         from .local.runtime import main as granite_main
 
         return granite_main([args.command])

@@ -3,8 +3,11 @@
 import difflib
 import json
 import math
+import re
 import sys
 import time
+import unicodedata
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -16,11 +19,89 @@ from worker_beam import decode
 from worker_units import units_from_ids
 
 
+def clean(s):
+    return re.sub(r"\s+", "", s)
+
+
+def retry_units(ids, decode, lang, offset):
+    # Collapse equal frames before removing blanks to preserve blank-separated repeats.
+    tokens = []
+    for i, t in enumerate(ids):
+        if i and t == ids[i - 1]:
+            if t:
+                tokens[-1]["end"] = i + 1
+        elif t:
+            tokens.append({"id": t, "start": i, "end": i + 1})
+    full = decode([t["id"] for t in tokens])
+    units = []
+    last = 0
+    pending = 0
+    for j in range(1, len(tokens) + 1):
+        prefix = decode([t["id"] for t in tokens[:j]])
+        if "\ufffd" in prefix or not full.startswith(prefix):
+            continue
+        if len(prefix) > last:
+            units.append(
+                {
+                    "text": prefix[last:],
+                    "lo": last,
+                    "hi": len(prefix),
+                    "start": offset + tokens[pending]["start"] * 0.08,
+                    "end": offset + tokens[j - 1]["end"] * 0.08,
+                }
+            )
+            last = len(prefix)
+            pending = j
+    if last != len(full) or "\ufffd" in full:
+        return full, [], "invalid_unicode"
+    if lang == "en":
+        words = []
+        for m in re.finditer(r"\S+", full):
+            touched = [u for u in units if u["lo"] < m.end() and u["hi"] > m.start()]
+            if touched:
+                words.append(
+                    {
+                        "text": m.group(),
+                        "start": touched[0]["start"],
+                        "end": touched[-1]["end"],
+                    }
+                )
+        units = words
+    return full, units, None
+
+
+def decode_core(audio, sr, proc, model, a, b, context):
+    left, right = max(0, a - context * sr), min(len(audio), b + context * sr)
+    with torch.inference_mode():
+        batch = proc(
+            [audio[left:right]],
+            sampling_rate=sr,
+            device="cuda",
+            return_tensors="pt",
+        ).to("cuda", dtype=torch.float32)
+        result = model.generate(**batch, return_dict_in_generate=True)
+        valid = int(
+            model._get_output_attention_mask(
+                batch["attention_mask"], target_length=result.logits.shape[1]
+            )[0].sum()
+        )
+        start = (a - left + 639) // 1280
+        end = (b - left + 639) // 1280 if b < len(audio) else valid
+        logits = result.logits[0, start:end]
+        lp = logits.log_softmax(-1)
+        values, indices = lp.topk(20, dim=-1)
+        blank = lp[:, 0].cpu().numpy()
+        ids = logits.argmax(-1).tolist()
+    beam_ids, _ = decode(indices.cpu().numpy(), values.cpu().numpy(), blank)
+    text = proc.tokenizer.decode(list(beam_ids), skip_special_tokens=True, group_tokens=False)
+    return text, ids
+
+
 def run(job):
     torch.set_num_threads(4)
     torch.manual_seed(0)
     if not torch.cuda.is_available():
-        raise RuntimeError("The granite-qwen preset requires CUDA.")
+        raise RuntimeError("The granite preset requires CUDA.")
     audio, sr = sf.read(job["audio"], dtype="float32")
     if sr != 16000 or audio.ndim != 1 or not len(audio) or not np.isfinite(audio).all():
         raise ValueError("Expected finite, nonempty mono 16 kHz audio.")
@@ -34,28 +115,8 @@ def run(job):
     )
     chunks, candidates = [], []
     started = time.monotonic()
-    for i, a in enumerate(range(0, len(audio), 60 * sr)):
-        b = min(a + 60 * sr, len(audio))
-        left, right = max(0, a - 10 * sr), min(len(audio), b + 10 * sr)
-        with torch.inference_mode():
-            batch = proc(
-                [audio[left:right]], sampling_rate=sr, device="cuda", return_tensors="pt"
-            ).to("cuda", dtype=torch.float32)
-            result = model.generate(**batch, return_dict_in_generate=True)
-            valid = int(
-                model._get_output_attention_mask(
-                    batch["attention_mask"], target_length=result.logits.shape[1]
-                )[0].sum()
-            )
-            start = (a - left) // 1280
-            end = (b - left) // 1280 if b < len(audio) else valid
-            logits = result.logits[0, start:end]
-            lp = logits.log_softmax(-1)
-            values, indices = lp.topk(20, dim=-1)
-            blank = lp[:, 0].cpu().numpy()
-            ids = logits.argmax(-1).tolist()
-        beam_ids, _ = decode(indices.cpu().numpy(), values.cpu().numpy(), blank)
-        text = proc.tokenizer.decode(list(beam_ids), skip_special_tokens=True, group_tokens=False)
+    for i, (a, b) in enumerate(job["bounds"]):
+        text, ids = decode_core(audio, sr, proc, model, a, b, 10)
         greedy, units, error = units_from_ids(
             ids,
             lambda ts: proc.tokenizer.decode(ts, skip_special_tokens=True, group_tokens=False),
@@ -117,7 +178,116 @@ def run(job):
                     }
                 )
         print(f"Granite chunk {i + 1}: {a / sr:.2f}-{b / sr:.2f}s", flush=True)
-    return {"chunks": chunks, "candidates": candidates, "seconds": time.monotonic() - started}
+    lang = job["language"]
+    edits = {}
+    audit = []
+    for c in candidates:
+        reason = None
+        selected = []
+        full = ""
+        start = c["start_sample"] / sr
+        end = c["end_sample"] / sr
+        if c["insert_at"] is None:
+            reason = "ambiguous_anchor"
+        else:
+            core = max(4, end - start)
+            middle = (start + end) / 2
+            left = max(0, round((middle - core / 2 - 2.56) * sr))
+            right = min(len(audio), round((middle + core / 2 + 2.56) * sr))
+            with torch.inference_mode():
+                batch = proc(
+                    [audio[left:right]],
+                    sampling_rate=sr,
+                    device="cuda",
+                    return_tensors="pt",
+                ).to("cuda", dtype=torch.float32)
+                result = model.generate(**batch, return_dict_in_generate=True)
+                n = int(
+                    model._get_output_attention_mask(
+                        batch["attention_mask"], target_length=result.logits.shape[1]
+                    )[0].sum()
+                )
+                logits = result.logits[0, :n].clone()
+                times = left / sr + (torch.arange(n, device="cuda") + 0.5) * 0.08
+                mask = (times >= start) & (times < end)
+                logits[mask, 0] -= 1
+                ids = logits.argmax(-1).tolist()
+            full, units, reason = retry_units(
+                ids,
+                lambda t: proc.tokenizer.decode(t, skip_special_tokens=True, group_tokens=False),
+                lang,
+                left / sr,
+            )
+            selected = [u for u in units if start <= (u["start"] + u["end"]) / 2 < end]
+            # Never trim inside a complete unit. Remove only whole duplicated units at borders.
+            while (
+                selected
+                and clean(selected[0]["text"])
+                and clean(c["left"]).endswith(clean(selected[0]["text"]))
+            ):
+                selected.pop(0)
+            while (
+                selected
+                and clean(selected[-1]["text"])
+                and clean(c["right"]).startswith(clean(selected[-1]["text"]))
+            ):
+                selected.pop()
+            text = (" " if lang == "en" else "").join(u["text"] for u in selected).strip()
+            s = clean(text)
+            if not reason:
+                if not any(unicodedata.category(ch)[0] in "LN" for ch in s):
+                    reason = "empty"
+                elif s in clean(c["left"] + c["right"]):
+                    reason = "duplicate"
+                elif (
+                    lang == "en"
+                    and c["left"]
+                    and c["right"]
+                    and c["left"][-1].isalnum()
+                    and c["right"][0].isalnum()
+                ):
+                    reason = "midword_anchor"
+                elif any(
+                    s[:k] == clean(c["left"])[-k:] or s[-k:] == clean(c["right"])[:k]
+                    for k in range(
+                        2,
+                        min(len(s), len(clean(c["left"])), len(clean(c["right"]))) + 1,
+                    )
+                ):
+                    reason = "partial_boundary_overlap"
+        text = (" " if lang == "en" else "").join(u["text"] for u in selected).strip()
+        if not reason:
+            edits.setdefault(c["chunk_index"], []).append((c["insert_at"], c["id"], text))
+        audit.append(
+            dict(
+                kind="gap",
+                id=c["id"],
+                chunk_index=c["chunk_index"],
+                accepted=reason is None,
+                reason=reason,
+                text=text,
+            )
+        )
+    for i, chunk in enumerate(chunks):
+        for pos, _idx, text in sorted(edits.get(i, []), reverse=True):
+            chunk["text"] = chunk["text"][:pos] + "\n" + text + "\n" + chunk["text"][pos:]
+    gap_counts = Counter(candidate["chunk_index"] for candidate in candidates)
+    for i, chunk in enumerate(chunks):
+        if any(ch.isalnum() for ch in chunk["text"]):
+            continue
+        if not any(start < chunk["end"] and end > chunk["start"] for start, end in job["speech"]):
+            continue
+        a, b = job["bounds"][i]
+        retry, _ = decode_core(audio, sr, proc, model, a, b, 0)
+        accepted = gap_counts[i] >= 2 and sum(ch.isalnum() for ch in retry) >= 6
+        if accepted:
+            chunk["text"] = retry
+        audit.append(
+            dict(
+                kind="empty_chunk", chunk_index=i, gaps=gap_counts[i], accepted=accepted, text=retry
+            )
+        )
+    return {"chunks": chunks, "audit": audit, "seconds": time.monotonic() - started}
 
 
 if __name__ == "__main__":

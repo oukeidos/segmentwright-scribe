@@ -11,7 +11,7 @@ import pytest
 
 from segmentwright_scribe.cli import main
 from segmentwright_scribe.config import build_config, build_parser
-from segmentwright_scribe.local.pipeline import merge
+from segmentwright_scribe.local.pipeline import format_chunks
 from segmentwright_scribe.local.runtime import atomic_json, clean_environment, load_installation
 from segmentwright_scribe.local.worker_units import in_core, units_from_ids
 
@@ -50,9 +50,7 @@ def test_local_config_and_pipeline_do_not_require_cloud_key(tmp_path, monkeypatc
     source = tmp_path / "input.wav"
     source.write_bytes(b"audio")
     config = build_config(
-        build_parser().parse_args(
-            [str(source), str(tmp_path / "out.json"), "--preset", "granite-qwen"]
-        )
+        build_parser().parse_args([str(source), str(tmp_path / "out.json"), "--preset", "granite"])
     )
     monkeypatch.setattr(
         pipeline, "resolve_openrouter_api_key", lambda _: pytest.fail("cloud key read")
@@ -60,7 +58,7 @@ def test_local_config_and_pipeline_do_not_require_cloud_key(tmp_path, monkeypatc
     calls = []
     monkeypatch.setattr(local, "run", lambda config: calls.append(config.preset))
     pipeline.run_pipeline(config)
-    assert calls == ["granite-qwen"]
+    assert calls == ["granite"]
     assert not config.artifacts_dir.exists()
 
 
@@ -129,30 +127,13 @@ def test_lexical_timing_excludes_distant_punctuation_and_silent_interior():
     assert units[0]["start"] == 0.24
 
 
-def test_merge_preserves_original_and_rejects_capped_output():
-    candidate = {
-        "id": 0,
-        "chunk_index": 0,
-        "insert_at": 5,
-        "start_sample": 16000,
-        "end_sample": 48000,
-        "left": "Hello",
-        "right": "world",
-    }
-    base = {"chunks": [{"text": "Helloworld", "start": 0, "end": 4}], "candidates": [candidate]}
-    row = {
-        "candidate": candidate,
-        "text": "there",
-        "start_sample": 0,
-        "audio_duration": 4,
-        "words": [{"text": "there", "start_time": 1, "end_time": 2}],
-        "token_cap": False,
-    }
-    chunks, audit = merge(base, [row])
-    assert chunks[0]["text"] == "Hello\nthere\nworld" and audit[0]["accepted"]
-    chunks, audit = merge(base, [{**row, "token_cap": True}])
-    assert chunks[0]["text"] == "Helloworld" and audit[0]["reason"] == "token_cap"
-    assert base["chunks"][0]["text"] == "Helloworld"
+def test_granite_format_preserves_chunk_times_and_empty_chunks():
+    chunks = [
+        {"start": 0, "end": 1, "text": " 本当？ そう。"},
+        {"start": 1, "end": 2, "text": ""},
+    ]
+    formatted = format_chunks({"chunks": chunks})
+    assert formatted == [dict(chunks[0], text="本当？\nそう。"), chunks[1]]
 
 
 def test_install_failure_keeps_active_manifest(tmp_path, monkeypatch):
@@ -190,7 +171,7 @@ def test_runtime_collision_rejected_before_writing(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="overlap"):
         build_config(
             build_parser().parse_args(
-                [str(source), str(tmp_path / "runtime/out.json"), "--preset", "granite-qwen"]
+                [str(source), str(tmp_path / "runtime/out.json"), "--preset", "granite"]
             )
         )
     assert not (tmp_path / "runtime").exists()
@@ -207,7 +188,7 @@ def test_local_cache_hit_skips_all_workers(tmp_path, monkeypatch):
                 str(source),
                 str(tmp_path / "out.json"),
                 "--preset",
-                "granite-qwen",
+                "granite",
                 "--artifacts",
                 str(tmp_path / "artifacts"),
                 "--cache-dir",
@@ -245,27 +226,23 @@ def test_local_cache_hit_skips_all_workers(tmp_path, monkeypatch):
 
     def execute(command, **kwargs):
         calls.append(command)
-        result = (
-            {
-                "chunks": [
-                    {"id": "chunk_1", "start": 0, "end": 2, "text": "hello", "source": "local"}
-                ],
-                "candidates": [],
-            }
-            if "worker_granite.py" in command[2]
-            else []
-        )
+        assert Path(command[2]).name == "worker_granite.py"
+        assert json.loads(Path(command[-2]).read_text())["bounds"] == [[0, 32000]]
+        result = {
+            "chunks": [{"id": "chunk_1", "start": 0, "end": 2, "text": "hello", "source": "local"}],
+            "audit": [],
+        }
         Path(command[-1]).write_text(json.dumps(result))
 
     monkeypatch.setattr(local, "execute", execute)
     local.run(config)
-    assert len(calls) == 2
+    assert len(calls) == 1
     monkeypatch.setattr(local, "execute", lambda *a, **k: pytest.fail("worker on cache hit"))
     monkeypatch.setattr(local, "FireRedVadBackend", lambda **k: pytest.fail("VAD on cache hit"))
     local.run(config)
     metadata = json.loads(config.output_path.read_text())["metadata"]
     assert metadata["cache_hit"]
-    assert metadata["preset"] == metadata["backend"] == "granite-qwen"
+    assert metadata["preset"] == metadata["backend"] == "granite"
 
 
 def test_local_failure_cleans_temporary_work(tmp_path, monkeypatch):
@@ -275,9 +252,7 @@ def test_local_failure_cleans_temporary_work(tmp_path, monkeypatch):
     source = tmp_path / "input.wav"
     source.write_bytes(b"audio")
     config = build_config(
-        build_parser().parse_args(
-            [str(source), str(tmp_path / "out.json"), "--preset", "granite-qwen"]
-        )
+        build_parser().parse_args([str(source), str(tmp_path / "out.json"), "--preset", "granite"])
     )
     used = []
 
@@ -313,10 +288,10 @@ def test_granite_management_and_removed_name(monkeypatch, capsys):
     calls = []
     monkeypatch.setattr(runtime, "main", lambda args: calls.append(args) or 0)
     for action in ("install", "doctor"):
-        assert main(["local", action, "--preset", "granite-qwen"]) == 0
+        assert main(["local", action, "--preset", "granite"]) == 0
         assert main(["local", action]) == 0
         with pytest.raises(SystemExit) as error:
-            main(["local", action, "--preset", "local"])
+            main(["local", action, "--preset", "granite-qwen"])
         assert error.value.code == 2
     assert calls == [["install"], ["install"], ["doctor"], ["doctor"]]
     with pytest.raises(SystemExit) as error:

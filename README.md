@@ -241,19 +241,19 @@ isolated worker environments and model weights; Haas and Cohere require native B
 
 | Preset         | Languages         | Transcription |
 | -------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `granite-qwen` | English, Japanese | `ibm-granite/granite-speech-5.0-470m-turboctc` initial transcript; `Qwen/Qwen3-ASR-1.7B` recognition and `Qwen/Qwen3-ForcedAligner-0.6B` alignment of selected speech gaps. |
+| `granite` | English, Japanese | `ibm-granite/granite-speech-5.0-470m-turboctc` with FireRed VAD chunks up to 20 seconds, 10 seconds of context on each side, and selective same-model retries for speech gaps and empty chunks. |
 | `haas-ja`      | Japanese          | `third-intelligence/Haas-ja-v1.0` full transcription with `nvidia/Nemotron-3-Diarization` speaker-turn chunks and FireRedVAD splits for long turns (target 25s, maximum 29.5s), BF16 and batch 4. |
 | `cohere`       | English, Japanese | `CohereLabs/cohere-transcribe-2.0` with FireRedVAD, independent chunks, BF16 and batch 8. |
 
 All local presets use `FireRedTeam/FireRedVAD` for voice activity detection.
 
-The `local install` and `local doctor` commands default to `granite-qwen` when you omit `--preset`.
+The `local install` and `local doctor` commands default to `granite` when you omit `--preset`.
 
 ```bash
-# Granite + Qwen
-segmentwright-scribe local install --preset granite-qwen
-segmentwright-scribe local doctor --preset granite-qwen
-segmentwright-scribe input.mp4 transcript.json --preset granite-qwen --language ja
+# Granite
+segmentwright-scribe local install --preset granite
+segmentwright-scribe local doctor --preset granite
+segmentwright-scribe input.mp4 transcript.json --preset granite --language ja
 
 # Cohere Transcribe 2.0
 segmentwright-scribe local install --preset cohere

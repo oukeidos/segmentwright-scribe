@@ -14,18 +14,16 @@ import sys
 import uuid
 from pathlib import Path
 
-POLICY = "granite-qwen-single-repair-v1"
+POLICY = "granite-vad20-gap-empty-v1"
 MODELS = {
     "granite": (
         "ibm-granite/granite-speech-5.0-470m-turboctc",
         "1dd23f46f6d4e6eae2531982ba2e33220086dd97",
     ),
-    "qwen": ("Qwen/Qwen3-ASR-1.7B", "7278e1e70fe206f11671096ffdd38061171dd6e5"),
-    "aligner": ("Qwen/Qwen3-ForcedAligner-0.6B", "c7cbfc2048c462b0d63a45797104fc9db3ad62b7"),
     "vad": ("FireRedTeam/FireRedVAD", "7990aaccc6b7aec1e527743bd30201f2c4a03b8c"),
 }
 PACKAGE = Path(__file__).parent
-INSTALL_HINT = "segmentwright-scribe local install --preset granite-qwen"
+INSTALL_HINT = "segmentwright-scribe local install --preset granite"
 
 
 def digest(path: Path) -> str:
@@ -119,20 +117,19 @@ def load_installation(root: Path | None = None) -> dict:
     root = root or home()
     active = root / "active.json"
     if not active.is_file():
-        raise RuntimeError(f"Granite + Qwen is not installed. Run: {INSTALL_HINT}")
+        raise RuntimeError(f"Granite is not installed. Run: {INSTALL_HINT}")
     data = json.loads(active.read_text())
     if data.get("profile") != profile():
-        raise RuntimeError(f"Granite + Qwen is outdated. Run: {INSTALL_HINT}")
+        raise RuntimeError(f"Granite is outdated. Run: {INSTALL_HINT}")
     directory = Path(data["directory"])
     if not directory.resolve().is_relative_to(root / "installs"):
         raise RuntimeError("Invalid local installation path.")
     manifest = directory / "manifest.json"
     if digest(manifest) != data["manifest_sha256"]:
-        raise RuntimeError(f"Granite + Qwen manifest is damaged. Run: {INSTALL_HINT}")
+        raise RuntimeError(f"Granite manifest is damaged. Run: {INSTALL_HINT}")
     result = json.loads(manifest.read_text())
-    for key in ("granite", "qwen"):
-        if not (directory / key / "bin/python").is_file():
-            raise RuntimeError(f"Missing {key} worker. Run: {INSTALL_HINT}")
+    if not (directory / "granite" / "bin/python").is_file():
+        raise RuntimeError(f"Missing granite worker. Run: {INSTALL_HINT}")
     result["directory"] = str(directory)
     return result
 
@@ -140,20 +137,19 @@ def load_installation(root: Path | None = None) -> dict:
 def probe(installation: dict, output: Path) -> dict:
     directory = Path(installation["directory"])
     checks = {}
-    for worker in ("granite", "qwen"):
-        dest = output / f"{worker}-probe.json"
-        execute(
-            [
-                str(directory / worker / "bin/python"),
-                "-I",
-                str(directory / "worker_probe.py"),
-                worker,
-                str(dest),
-            ],
-            log=output / f"{worker}-probe.log",
-            timeout=180,
-        )
-        checks[worker] = json.loads(dest.read_text())
+    dest = output / "granite-probe.json"
+    execute(
+        [
+            str(directory / "granite" / "bin/python"),
+            "-I",
+            str(directory / "worker_probe.py"),
+            "granite",
+            str(dest),
+        ],
+        log=output / "granite-probe.log",
+        timeout=180,
+    )
+    checks["granite"] = json.loads(dest.read_text())
     return checks
 
 
@@ -179,26 +175,25 @@ def install() -> dict:
             )
             for src in PACKAGE.glob("*.py"):
                 shutil.copy2(src, directory / src.name)
-            for worker in ("granite", "qwen"):
-                print(f"Preparing {worker} environment...", file=sys.stderr)
-                execute(
-                    [uv, "venv", "--python", "3.12", str(directory / worker)],
-                    log=directory / f"{worker}-venv.log",
-                    offline=False,
-                )
-                execute(
-                    [
-                        uv,
-                        "pip",
-                        "sync",
-                        "--python",
-                        str(directory / worker / "bin/python"),
-                        "--require-hashes",
-                        str(PACKAGE / f"{worker}.lock"),
-                    ],
-                    log=directory / f"{worker}-install.log",
-                    offline=False,
-                )
+            print("Preparing granite environment...", file=sys.stderr)
+            execute(
+                [uv, "venv", "--python", "3.12", str(directory / "granite")],
+                log=directory / "granite-venv.log",
+                offline=False,
+            )
+            execute(
+                [
+                    uv,
+                    "pip",
+                    "sync",
+                    "--python",
+                    str(directory / "granite" / "bin/python"),
+                    "--require-hashes",
+                    str(PACKAGE / "granite.lock"),
+                ],
+                log=directory / "granite-install.log",
+                offline=False,
+            )
             from huggingface_hub import snapshot_download
 
             models = {}
@@ -263,7 +258,7 @@ def install() -> dict:
             )
             return {
                 "status": "ready",
-                "preset": "granite-qwen",
+                "preset": "granite",
                 "profile": profile(),
                 "home": str(root),
             }
@@ -294,7 +289,7 @@ def doctor() -> dict:
         checks = probe(installation, Path(directory))
     return {
         "status": "ready",
-        "preset": "granite-qwen",
+        "preset": "granite",
         "profile": profile(),
         "checks": checks,
         "free_disk_bytes": shutil.disk_usage(home()).free,
