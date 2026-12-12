@@ -11,12 +11,21 @@ class Preset:
     output_version: str
     request_options: dict
     output_mode: str = "segments"
+    prompt_in_user_message: bool = False
 
     def options(self) -> dict:
         return deepcopy(self.request_options)
 
 
 PRESETS = {
+    "astra": Preset(
+        model="openai/gpt-6.3-astra",
+        description="English and Japanese subtitle lines split at speaker and phrase boundaries",
+        output_mode="json_string_lines",
+        output_version="subtitle-string-lines-v1",
+        request_options={"response_format": {"type": "json_object"}},
+        prompt_in_user_message=True,
+    ),
     "cohere": Preset(
         model="CohereLabs/cohere-transcribe-2.0",
         description="Offline Cohere Transcribe 2.0 for English and Japanese (beta)",

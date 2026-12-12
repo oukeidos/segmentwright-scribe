@@ -121,6 +121,8 @@ class OpenRouterTranscriber:
         }
         if selected:
             profile.update(options=selected.options(), output_version=selected.output_version)
+            if selected.prompt_in_user_message:
+                profile["prompt_role"] = "user"
         return hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()
 
     def transcribe(self, request: AsrRequest) -> AsrResult:
@@ -248,25 +250,28 @@ def build_payload(
     selected = validate_preset(request.preset, request.model, endpoint) if request.preset else None
     audio_bytes = request.audio_path.read_bytes()
     if endpoint == "/chat/completions":
-        payload = {
-            "model": request.model,
-            "messages": [
-                {"role": "system", "content": chat_prompt(request.language, request.preset)},
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": "Strictly follow the transcription instruction."},
-                        {
-                            "type": "input_audio",
-                            "input_audio": {
-                                "data": base64.b64encode(audio_bytes).decode("ascii"),
-                                "format": "wav",
-                            },
+        prompt = chat_prompt(request.language, request.preset)
+        messages = []
+        instruction = prompt
+        if not (selected and selected.prompt_in_user_message):
+            messages.append({"role": "system", "content": prompt})
+            instruction = "Strictly follow the transcription instruction."
+        messages.append(
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": instruction},
+                    {
+                        "type": "input_audio",
+                        "input_audio": {
+                            "data": base64.b64encode(audio_bytes).decode("ascii"),
+                            "format": "wav",
                         },
-                    ],
-                },
-            ],
-        }
+                    },
+                ],
+            }
+        )
+        payload = {"model": request.model, "messages": messages}
         if selected:
             payload.update(selected.options())
         return payload

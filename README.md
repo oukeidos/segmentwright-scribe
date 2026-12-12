@@ -87,6 +87,7 @@ Use `--preset NAME` for model-specific transcription and line breaks:
 | Preset | Output |
 | --- | --- |
 | `mai-transcribe-2.5` | MAI-Transcribe 2.5 verbatim transcription with profanity preserved, one line per server segment. |
+| `astra` | GPT-6.3 Astra subtitle lines split at speaker changes and natural phrase boundaries. |
 | `scribe-v2` | Original text with newlines at speaker changes. |
 | `qwen-audio-3.1-asr-flash` | Plain ASR text. A chunk that returns HTTP 400 `ASR_RESPONSE_HAVE_NO_WORDS` keeps its timestamps and has empty text. |
 | `qwen-3.8-omni-flash` | Subtitle-style lines, preserving returned text and line breaks. |
@@ -94,6 +95,7 @@ Use `--preset NAME` for model-specific transcription and line breaks:
 ```bash
 uv run segmentwright-scribe --list-presets
 uv run segmentwright-scribe input.mp4 output.json --preset mai-transcribe-2.5 --language ja
+uv run segmentwright-scribe input.mp4 output.json --preset astra --language ja
 ```
 
 `--preset` and `--model` are mutually exclusive. Omitting both uses MAI without

@@ -2,6 +2,7 @@
 
 ## [0.6.0] - 2026-12-12
 
+- Added `--preset astra` for English and Japanese subtitle lines from GPT-6.3 Astra.
 - Replaced `--preset granite-qwen` with `--preset granite`, which uses Granite for transcription and selective retries of speech gaps and empty chunks.
 
 ## [0.5.0] - 2026-12-11

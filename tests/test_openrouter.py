@@ -538,3 +538,26 @@ def test_no_words_exception_is_model_and_error_specific(tmp_path, model, status,
         with pytest.raises(OpenRouterError, match=rf"after 2 attempt.*HTTP {status}") as error:
             transcriber.transcribe(AsrRequest("1", audio, model, "en", 10, preset))
         assert message in str(error.value)
+
+
+@pytest.mark.parametrize("lang", ["en", "ja"])
+def test_astra_uses_evaluated_json_request(tmp_path, lang):
+    from segmentwright_scribe.prompts import SUBTITLE_LINES_PROMPTS
+
+    audio = tmp_path / "clip.wav"
+    audio.write_bytes(b"abc")
+    model = "openai/gpt-6.3-astra"
+    request = AsrRequest("1", audio, model, lang, 10, "astra")
+    assert build_payload(request, endpoint="/chat/completions") == {
+        "model": model,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": SUBTITLE_LINES_PROMPTS[lang]},
+                    {"type": "input_audio", "input_audio": {"format": "wav", "data": "YWJj"}},
+                ],
+            }
+        ],
+    }
