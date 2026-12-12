@@ -245,7 +245,7 @@ isolated worker environments and model weights; Haas and Cohere require native B
 | -------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `granite` | English, Japanese | `ibm-granite/granite-speech-5.0-470m-turboctc` with FireRed VAD chunks up to 20 seconds, 10 seconds of context on each side, and selective same-model retries for speech gaps and empty chunks. |
 | `haas-ja`      | Japanese          | `third-intelligence/Haas-ja-v1.0` full transcription with `nvidia/Nemotron-3-Diarization` speaker-turn chunks and FireRedVAD splits for long turns (target 25s, maximum 29.5s), BF16 and batch 4. |
-| `cohere`       | English, Japanese | `CohereLabs/cohere-transcribe-2.0` with FireRedVAD, independent chunks, BF16 and batch 8. |
+| `cohere`       | English, Japanese | `CohereLabs/cohere-transcribe-2.0` with FireRedVAD, independent chunks, BF16 and batch 8. Long repetitions trigger one retry whose text becomes the final transcript for that chunk. |
 
 All local presets use `FireRedTeam/FireRedVAD` for voice activity detection.
 

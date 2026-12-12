@@ -105,12 +105,9 @@ def run(config):
         output / "recovery.json", dict(attempts=result["recovery"], unresolved=result["unresolved"])
     )
     for attempt in result["recovery"]:
-        if attempt["warnings"] or attempt["reject"]:
-            details = attempt["reject"] or attempt["warnings"]
-            action = "kept original" if attempt["reject"] else "accepted retry"
-            print(
-                f"Cohere: chunk {attempt['chunk']} {action} ({', '.join(details)})", file=sys.stderr
-            )
+        if attempt["warnings"]:
+            details = ", ".join(attempt["warnings"])
+            print(f"Cohere: chunk {attempt['chunk']} accepted retry ({details})", file=sys.stderr)
     if result["unresolved"]:
         print(
             f"Cohere warning: repetition or limit in chunks {result['unresolved']}",

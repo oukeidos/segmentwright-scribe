@@ -42,30 +42,27 @@ def overlap(left, right, language):
 
 
 def internal(words, language):
-    """Classify adjacent repeated phrases, tolerating a Japanese four-character double."""
-    short = False
+    """Detect adjacent repeated phrases for diagnostics."""
     for i in range(len(words)):
         for n in range(2 if language == "en" else 4, min(30, (len(words) - i) // 2) + 1):
             phrase = words[i : i + n]
             if phrase == words[i + n : i + 2 * n]:
-                if language == "en" or n > 4 or phrase == words[i + 2 * n : i + 3 * n]:
-                    return "long"
-                short = True
-    return "short" if short else None
+                return True
+    return False
 
 
-def decide(rows: list[Transcript], index: int, retry: Transcript, language: str):
+def retry_warnings(rows: list[Transcript], index: int, retry: Transcript, language: str):
     old = units(rows[index].text, language)
     new = units(retry.text, language)
-    reject, warnings = [], []
+    warnings = []
     if not retry.eos:
-        reject.append("length")
+        warnings.append("length")
     if retry.timing_error:
-        reject.append("timing")
+        warnings.append("timing")
     if not new:
-        reject.append("empty")
+        warnings.append("empty")
     if peak(retry.text, language) >= 10:
-        reject.append("loop")
+        warnings.append("loop")
     left = units(rows[index - 1].text, language) if index else []
     right = units(rows[index + 1].text, language) if index + 1 < len(rows) else []
     for side, before, after in (
@@ -73,12 +70,11 @@ def decide(rows: list[Transcript], index: int, retry: Transcript, language: str)
         ("right", overlap(old, right, language), overlap(new, right, language)),
     ):
         if after > before:
-            target = warnings if language == "ja" and after <= 2 else reject
-            target.append(f"{side}_overlap_{after}")
+            warnings.append(f"{side}_overlap_{after}")
     repeated = internal(new, language)
     if repeated and (language == "ja" or not internal(old, language)):
-        (warnings if repeated == "short" else reject).append("internal_repeat")
-    return reject, warnings
+        warnings.append("internal_repeat")
+    return warnings
 
 
 def repair(rows: list[Transcript], language: str, decode_retry):
@@ -87,19 +83,18 @@ def repair(rows: list[Transcript], language: str, decode_retry):
     final, audit = rows.copy(), []
     if indices:
         for i, candidate in zip(indices, decode_retry(indices), strict=True):
-            reject, warnings = decide(final, i, candidate, language)
+            warnings = retry_warnings(final, i, candidate, language)
             audit.append(
                 dict(
                     chunk=i + 1,
                     old=peaks[i],
                     new=peak(candidate.text, language),
                     candidate=candidate.text,
-                    reject=reject,
+                    reject=[],
                     warnings=warnings,
                 )
             )
-            if not reject:
-                final[i] = candidate
+            final[i] = candidate
     unresolved = [i + 1 for i, r in enumerate(final) if not r.eos or peak(r.text, language) >= 10]
     return dict(
         raw=[r.text for r in rows],

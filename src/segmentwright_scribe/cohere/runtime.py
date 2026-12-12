@@ -16,7 +16,7 @@ PACKAGE = Path(__file__).parent
 MODEL = json.loads((PACKAGE / "model.json").read_text())
 MODEL_REPO = MODEL["repo"]
 MODEL_REVISION = MODEL["revision"]
-POLICY = "cohere-dp-r7-v1"
+POLICY = "cohere-dp-r7-v2"
 VAD_HASHES = {
     "cmvn.ark": "c87f6f13edf0f0ec7535ddfc9cc3387d9268cb234b70182d566c5e2edf3ca473",
     "model.pth.tar": "63f4fb1b00a6b8607c118dd48efc18d5e40d67d99b7bf9aa7a8d61540cf23d71",
@@ -24,9 +24,15 @@ VAD_HASHES = {
 INSTALL = "segmentwright-scribe local install --preset cohere"
 
 
-def profile():
+def profile(*, legacy_recovery=False):
     dependencies = ["worker.py", "contract.py", "recovery.py", "cohere.lock", "model.json"]
-    return hashlib.sha256("".join(digest(PACKAGE / p) for p in dependencies).encode()).hexdigest()
+    hashes = [digest(PACKAGE / p) for p in dependencies]
+    if legacy_recovery:
+        # The worker loads recovery.py from the current package, outside its installed env.
+        hashes[dependencies.index("recovery.py")] = (
+            "b317eb43fe1fe7f9026fbefac1cc204f0d3b6c56d7638f414eec8e0ad97eceb8"
+        )
+    return hashlib.sha256("".join(hashes).encode()).hexdigest()
 
 
 def root():
@@ -47,7 +53,9 @@ def load_installation():
         raise RuntimeError(f"Cohere is not installed. Run: {INSTALL}")
     data = json.loads(active.read_text())
     directory = (root() / "installs" / data["id"]).resolve()
-    if directory.parent != (root() / "installs").resolve() or data["profile"] != profile():
+    if directory.parent != (root() / "installs").resolve() or data["profile"] not in (
+        profile(), profile(legacy_recovery=True)
+    ):
         raise RuntimeError(f"Invalid or outdated Cohere installation. Run: {INSTALL}")
     if not (directory / "env/bin/python").is_file():
         raise RuntimeError(f"Missing Cohere environment. Run: {INSTALL}")

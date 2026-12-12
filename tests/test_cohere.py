@@ -10,7 +10,7 @@ import pytest
 from segmentwright_scribe.cli import main
 from segmentwright_scribe.cohere import pipeline, runtime
 from segmentwright_scribe.cohere.contract import validate_bounds, validate_result
-from segmentwright_scribe.cohere.recovery import Transcript, decide, peak, repair
+from segmentwright_scribe.cohere.recovery import Transcript, peak, repair, retry_warnings
 from segmentwright_scribe.config import ConfigError, build_config, build_parser
 from segmentwright_scribe.pipeline import run_pipeline
 from segmentwright_scribe.vad import VadResult, VadSegment
@@ -104,18 +104,20 @@ def test_recovery():
         (Transcript("朝ごはんできたよ", True), "left_overlap_4"),
     ],
 )
-def test_reject(candidate, reason):
+def test_uses_returned_retry_with_warning(candidate, reason):
     orig = Transcript("そう" * 12, True)
     result = repair([Transcript("朝ごはん", True), orig], "ja", lambda ids: [candidate])
-    assert result["texts"][1] == orig.text and result["unresolved"] == [2]
-    assert reason in result["recovery"][0]["reject"]
+    assert result["texts"][1] == candidate.text and result["raw"][1] == orig.text
+    assert result["unresolved"] == ([2] if reason in ("length", "loop") else [])
+    assert result["recovery"][0]["reject"] == []
+    assert reason in result["recovery"][0]["warnings"]
 
 
 def test_boundary():
     rows = [Transcript("えっ", True), Transcript("あ" * 20, False)]
-    assert decide(rows, 1, Transcript("えっ本当", True), "ja") == ([], ["left_overlap_2"])
+    assert retry_warnings(rows, 1, Transcript("えっ本当", True), "ja") == ["left_overlap_2"]
     en = [Transcript("go home", True), Transcript("no " * 20, False)]
-    assert decide(en, 1, Transcript("go home now", True), "en")[0] == ["left_overlap_2"]
+    assert retry_warnings(en, 1, Transcript("go home now", True), "en") == ["left_overlap_2"]
 
 
 def test_contract():
@@ -194,6 +196,19 @@ def test_profile_and_path_checks(tmp_path, monkeypatch):
             runtime.load_installation()
 
 
+def test_previous_installation_uses_current_worker(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEGMENTWRIGHT_SCRIBE_LOCAL_HOME", str(tmp_path))
+    directory = runtime.root() / "installs" / "existing"
+    python = directory / "env/bin/python"
+    python.parent.mkdir(parents=True)
+    python.touch()
+    monkeypatch.setattr(runtime, "verify", lambda path: None)
+    (runtime.root() / "active.json").write_text(
+        json.dumps(dict(id="existing", profile=runtime.profile(legacy_recovery=True)))
+    )
+    assert runtime.load_installation() == directory
+
+
 def test_warning_does_not_populate_cache(tmp_path, monkeypatch, capsys):
     c = config(tmp_path)
     monkeypatch.setattr(runtime, "load_installation", lambda: tmp_path)
@@ -207,7 +222,7 @@ def test_warning_does_not_populate_cache(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(runtime, "invoke", invoke)
     run_pipeline(c)
-    assert "kept original" in capsys.readouterr().err
+    assert "accepted retry" in capsys.readouterr().err
     assert not list(c.cache_dir.rglob("*.json"))
     assert json.loads(c.output_path.read_text())["metadata"]["unresolved"]
     assert json.loads((c.artifacts_dir / "run_summary.json").read_text())["status"] == "warning"

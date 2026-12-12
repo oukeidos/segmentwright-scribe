@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.1] - 2026-12-12
+
+- The Cohere preset now uses the transcription returned by its single retry for a long repetition, including when the retry contains repeated dialogue.
+
 ## [0.6.0] - 2026-12-12
 
 - Added `--preset astra` for English and Japanese subtitle lines from GPT-6.3 Astra.
